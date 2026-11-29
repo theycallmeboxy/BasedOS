@@ -11,6 +11,11 @@ NCURSES_CONF_OPTS += --with-termlib=tinfo
 # -lncurses for terminfo calls that are in libtinfo with the split above, and fails to link.
 LAME_CONF_OPTS += --disable-frontend
 
+# OpenAL Soft: no PipeWire backend. openal.mk doesn't know PipeWire, so OpenAL's CMake turned the
+# backend on only when pipewire happened to be built first. OpenAL reaches PipeWire through
+# PulseAudio's client library (pipewire-pulse) in both roots, so the build is the same either way.
+OPENAL_CONF_OPTS += -DALSOFT_BACKEND_PIPEWIRE=OFF
+
 # The 32-bit root (basedos_gkd350hultra_armhf_defconfig): its libraries go to /usr/lib32 of the
 # system layer, beside the 64-bit ones in /usr/lib (docs/lib32.md). glibc reads configparms from
 # its build folder (written here after configure, before the build):

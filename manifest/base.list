@@ -175,7 +175,6 @@
 /usr/share/alsa-card-profile
 /usr/bin/dbus-daemon
 /usr/bin/dbus-send
-/usr/libexec/dbus-daemon-launch-helper
 /usr/share/dbus-1
 /etc/dbus-1
 /usr/libexec/bluetooth

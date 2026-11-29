@@ -1,9 +1,9 @@
 #!/bin/sh
-# BasedOS's SSH (OpenSSH, harvested), as on the other BaseOS hosts: it runs whatever the frontend,
-# root with the password from the card's baseos.conf (basedos-config; default root). Started by
-# frontend-session before each frontend start, and in maintenance mode. A frontend with its own
-# server (spruce's dropbear) stops this one and takes port 22; while something else holds the
-# port, this one isn't started. Host keys persist in /data/ssh.
+# BasedOS's SSH (OpenSSH, harvested): root with the password from the card's baseos.conf
+# (basedos-config; default root), as on the other BaseOS hosts. Started by frontend-session for
+# the frontends that bring no SSH of their own (frontend-ssh.conf: NextUI), and in maintenance
+# mode. While something else holds port 22 (a frontend's own
+# server), this one isn't started. Host keys persist in /data/ssh.
 #   sshd                apply baseos.conf, then start the server
 #   sshd --configured   start only (the caller ran basedos-config)
 . /usr/lib/basedos/functions

@@ -1,7 +1,9 @@
 #!/bin/sh
 # basedos-udev start|stop: udev's daemon for the length of one program, for frontends that run
-# something needing udev's database. BasedOS doesn't run udevd: its own boot and spruce don't use
-# it, and the stock kernel makes the device nodes itself (devtmpfs).
+# something needing udev's database. BasedOS doesn't run udevd at boot: its own boot and spruce
+# don't use it, and the stock kernel makes the device nodes itself (devtmpfs). Only a frontend
+# that asks starts it: this script, or basedos-pipewire (which keeps it up for sound-card hotplug;
+# a udevd already running is left alone here, and stop here then removes nothing).
 #
 # What needs it: PortMaster's Weston pack. Weston won't start without input devices, and libinput
 # finds them only in udev's database (/run/udev/data). spruce's 350H Ultra platform starts this

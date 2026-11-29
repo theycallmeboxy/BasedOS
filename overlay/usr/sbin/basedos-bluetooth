@@ -9,6 +9,18 @@
 #
 # How the chip is attached is in /usr/share/basedos/bluetooth.conf. Pairings live on /data
 # (/var/lib/bluetooth links there), so they survive restarts and updates.
+#
+# For the frontend that offers Bluetooth (found on a 350H Ultra with a Sony INZONE H9 II headset):
+# - Pairing needs an agent. bluetoothctl's default one asks to confirm a passkey with some
+#   headsets: answer it, or register a NoInputNoOutput agent. Register only once bluetoothd is on
+#   the bus (start returns after it is): earlier fails with "Failed to register agent object".
+# - A paired headset doesn't reconnect by itself after a stop and start of this script within
+#   20 s. A plain `connect` does it, with no pairing again.
+# - After a suspend the headset is gone for about 5 s and PipeWire moves the stream to the speaker
+#   until it reconnects, then back. Whether a game should jump to the speaker meanwhile is the
+#   frontend's call (pause it, or mute the speaker).
+# - The log's "Failed to set privacy: Rejected (0x0b)" and a headset's hands-free profile refused
+#   ("Connection refused (111)") are harmless for playback.
 . /usr/lib/basedos/functions
 CONF=/usr/share/basedos/bluetooth.conf
 PID=/run/basedos/bluetoothd.pid

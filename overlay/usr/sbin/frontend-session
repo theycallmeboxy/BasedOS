@@ -20,14 +20,17 @@
 # Safeguards:
 #   - A frontend that exits within 15 s, five times in a row, is not restarted again until
 #     the next boot (no hot loop draining the battery and writing to the card). BasedOS's own
-#     Wi-Fi and SSH come up then, as in maintenance mode, so it can be looked at.
-# Wi-Fi and SSH are otherwise the frontend's: BasedOS only loads the Wi-Fi driver at boot.
+#     Wi-Fi comes up then, as in maintenance mode, so it can be looked at.
+# Wi-Fi is otherwise the frontend's: BasedOS only loads the Wi-Fi driver at boot. SSH is BasedOS's,
+# as on the other BaseOS hosts: its server starts before each frontend (root, password from the
+# card's baseos.conf), and a frontend with its own (spruce) stops it and takes port 22.
 export PATH=/usr/bin:/usr/sbin
 . /usr/lib/basedos/functions
 SD=/mnt/SDCARD
 STATE=/run/basedos
 
-# BasedOS's own Wi-Fi and SSH, when no frontend will provide them (once a boot).
+# BasedOS's own Wi-Fi, when no frontend will provide it (once a boot), and its SSH if it isn't
+# running yet.
 basedos_network() {
 	[ -f $STATE/basedos-network ] && return 0
 	touch $STATE/basedos-network
@@ -222,6 +225,11 @@ if [ ! -f $STATE/updates-checked ]; then
 		[ $? -eq 10 ] && while :; do sleep 3600; done
 	fi
 fi
+
+# SSH: root's password from the card's baseos.conf, applied before the frontend starts (spruce
+# copies the accounts as it starts), then the server, in the background.
+/usr/sbin/basedos-config || log "basedos-config failed (exit $?)"
+/etc/init.d/sshd --configured </dev/null >/dev/null 2>&1 &
 
 cd "$SD" || exit 1
 mark frontend

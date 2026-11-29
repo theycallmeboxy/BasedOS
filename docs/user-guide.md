@@ -130,9 +130,13 @@ The screen stays on while it waits, so a device left there runs its battery down
   adds any network stock has saved that it doesn't have yet (stock's own files are only read): to
   add a network, join it once in stock's Wi-Fi menu (start stock once), and maintenance mode
   knows it from then on. The file can also be edited over SSH.
-- SSH: with spruce's "Enable SSH" on, spruce's own SSH answers: user `spruce`, password
-  `happygaming`. With it off there is no SSH. In maintenance mode, or when the frontend keeps
-  failing, BasedOS's own SSH answers as `root` with **no password**. Use only on a network you
+- SSH, as on the other BaseOS devices: BasedOS's own SSH runs whatever the frontend, user
+  `root`, password `root` until you set one. To set it, put a file named `baseos.conf` at the root
+  of the card with the line `ssh_password=<your password>` (the same file and format as the other
+  BaseOS devices; a `hostname=<name>` line names the device too). BasedOS applies it each time it
+  starts a frontend. A frontend with its own SSH takes over: with spruce's "Enable SSH" on,
+  spruce's answers, user `spruce`, password `happygaming`; with it off, spruce stops BasedOS's too
+  and there is no SSH. In maintenance mode BasedOS's SSH always answers. Use only on a network you
   trust.
 
 ## Updates

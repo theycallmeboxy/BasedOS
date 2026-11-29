@@ -34,11 +34,18 @@ libraries. Left today: libxml2.so.2 (Buildroot's libxml2 is 2.15, `.so.16`), lib
 
 ## Sound
 
-ALSA's `default` device is PipeWire's (`pcm.pipewire`), and its ALSA plugin is 64-bit only: a
-32-bit program's ALSA can't load it (`wrong ELF class`). 32-bit programs reach PipeWire through its
-PulseAudio server (`pipewire-pulse`) instead: OpenAL and BasedOS's 32-bit SDL2 both try PulseAudio
-before ALSA, and load `/usr/lib32/libpulse.so.0` for it. A 32-bit program that opens ALSA itself
-stays silent.
+ALSA's `default` device stays the card. PipeWire's ALSA device (`pcm.pipewire`) is there for a
+frontend that points its own `.asoundrc` at it, and its plugin is 64-bit only: a 32-bit program's
+ALSA can't load it (`wrong ELF class`). 32-bit programs reach PipeWire through its PulseAudio server
+(`pipewire-pulse`) instead: OpenAL and BasedOS's 32-bit SDL2 both try PulseAudio before ALSA, and
+load `/usr/lib32/libpulse.so.0` for it.
+
+- PipeWire off (as spruce runs): PulseAudio isn't there, the program falls back to ALSA and plays
+  to the card exactly as before. A couple of extra log lines ("Failed to create secure directory
+  /root/.config/pulse") and no noticeable delay.
+- PipeWire on: a program on PulseAudio plays as a PipeWire stream. A 32-bit program that opens
+  ALSA itself finds the card busy while PipeWire holds it. Only under an `.asoundrc` that points
+  `default` at `pipewire` does it fail on the plugin's ELF class.
 
 ## Tested (2026-11-19)
 

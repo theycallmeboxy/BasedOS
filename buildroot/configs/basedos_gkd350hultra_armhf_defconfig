@@ -82,7 +82,8 @@ BR2_PACKAGE_OPENAL=y
 BR2_PACKAGE_MPG123=y
 BR2_PACKAGE_LIBMODPLUG=y
 # The sound server's client library: 32-bit programs can't load PipeWire's 64-bit ALSA plugin
-# (ALSA's "default" is PipeWire's), so they reach PipeWire's PulseAudio server instead. OpenAL
+# (what a frontend's .asoundrc points "default" at), so they reach PipeWire's PulseAudio server
+# instead; with PipeWire off they fall back to ALSA and the card, as before. OpenAL
 # gets its PulseAudio backend from this (openal.mk), and BasedOS's 32-bit SDL2 loads it too
 # (tools/sdl2). Only libpulse goes to /usr/lib32 (manifest/base32.list).
 BR2_PACKAGE_PULSEAUDIO=y

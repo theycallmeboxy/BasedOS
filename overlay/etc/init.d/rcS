@@ -42,12 +42,13 @@ mkdir -p /run/p2
 hwclock -u -s 2>/dev/null || early_rtc=1
 # Quick on a clean filesystem; one with errors gets a full check, which can take a while: after
 # the first second the screen counts the seconds.
+# Polled every 20 ms: a clean check takes a few ms, and every boot waits on it.
 e2fsck -p $BOOT_P2 > /run/basedos/e2fsck.log 2>&1 &
 _p=$! _t=0
 while kill -0 $_p 2>/dev/null; do
-	usleep 250000
+	usleep 20000
 	_t=$((_t + 1))
-	[ $((_t % 4)) -eq 0 ] && kill -0 $_p 2>/dev/null && splash "Checking BasedOS's storage... $((_t / 4)) s"
+	[ $((_t % 50)) -eq 0 ] && kill -0 $_p 2>/dev/null && splash "Checking BasedOS's storage... $((_t / 50)) s"
 done
 wait $_p
 fsck_rc=$?

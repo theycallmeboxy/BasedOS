@@ -149,7 +149,7 @@ gkdssh.py script tools/rescue/make-rescue-card.sh finish         # unmount and r
 
 | Card region | Contents |
 |---|---|
-| sectors 64 to 32767 | the eMMC's own idbloader and U-Boot FIT, copied byte for byte |
+| sectors 64 to 32767 | the eMMC's own idbloader and U-Boot FIT, copied byte for byte (never used: the boot ROM only starts the eMMC's, tested 2026-11-20) |
 | p1 vfat `GKD-RESCUE` at 32768 (3 GB) | stock `Image` and `SYSTEM`; `boot.scr` loading from `mmc 1:1`; the swapped DTBs |
 | p2 ext4 `GKD-RESCUE-ST` to the end | a copy of stock `/storage` (same Wi-Fi, SSH, hostname); `rescue-backup/` with the backup and its README |
 
@@ -164,8 +164,9 @@ Verified on the device on the first boot from the card:
   from the read-only `e2fsck`.
 - The 4 GB backup on the card decompresses to the image's md5.
 
-Not tested yet: booting the card with a damaged eMMC loader, which needs the
-BootROM to fall back to the SD card.
+With a damaged eMMC loader this card doesn't help: tested 2026-11-20 with the eMMC's loader
+zeroed (see the recovery card below), the boot ROM didn't start the card. Only maskrom brings a
+lost loader back.
 
 ## Restoring
 
@@ -280,19 +281,18 @@ Notes:
 
 - Menu + Home is read by U-Boot. It's hard-coded in GKD's board file
   (`evb_rk3576.c`, which prints `MENU_KEY`, `HOME_KEY`, `ums 0 mmc 0:0`), so
-  USB disk mode needs a working U-Boot, from the eMMC or from the card's copy
-  of the FIT.
+  USB disk mode needs the eMMC's own U-Boot to work: a U-Boot on a card never
+  runs (docs/recon.md).
 - Volume Down went **straight to maskrom**, not to U-Boot's rockusb loader
   mode. (Inferred) it is wired to the RK3576's boot-mode/maskrom input, which
-  the boot ROM checks before loading anything, so it should work even with a
-  damaged eMMC loader. Untested; that would mean breaking the loader. U-Boot's
-  own download key is the ADC key its device tree labels "volume up", which
-  should give loader mode (rockusb) instead. Holding Volume Up hasn't been
-  tried.
-- With the loader at sector 64 erased or invalid, the boot ROM falls back to
-  the SD card, and with no bootable card it goes to maskrom by itself. If
-  Volume Down is the hardware maskrom input (above), it also covers a loader
-  that is valid but hangs.
+  the boot ROM checks before loading anything. U-Boot's own download key is
+  the ADC key its device tree labels "volume up", which should give loader
+  mode (rockusb) instead. Holding Volume Up hasn't been tried.
+- With the loader at sector 64 zeroed (tested 2026-11-20), the device showed
+  only its power LED, didn't start a card in the slot, and maskrom brought it
+  back. Whether it went to maskrom by itself or through Volume Down wasn't
+  recorded, so Volume Down with a damaged loader, and with a loader that is
+  valid but hangs, is still untested.
 - U-Boot also has a display menu ("Boot Mode Selection": built-in panel or
   USB-C output), navigated with Up/Down/A. It isn't a recovery mode.
 - Windows can write to the FAT p1 while it's mounted in USB disk mode. The

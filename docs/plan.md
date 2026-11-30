@@ -101,7 +101,7 @@ BasedOS is installed **next to stock on the eMMC**, and uses **stock's own files
 | `/etc/os-release` | `ID=basedos`, `NAME="BasedOS"` | both |
 | Init | BusyBox init: `rcS` sysinit, `frontend-session` respawn, `rcK` shutdown. No udev at boot; devtmpfs only (`basedos-udev` runs eudev's udevd for the length of a PortMaster Weston port, whose libinput needs its database). | both |
 | Writable state | `/data` on p2 (ext4): keys, logs, machine-id, update state. tmpfs `/run`, `/tmp`, `/var`. Root is read-only. | my355 |
-| Updates | `baseos-gkd350hultra-<ver>.bosupd` at the card root, `format=basedos-update/1`: a tar of `manifest` and the system layer (`tools/mkupdate.py`; `basedos-update` installs it as `rootfs.new` when asked, at boot after spruce's updater requests it or from the maintenance menu, and the initrd puts it in place at the restart) | my355's name and manifest style (spruce looks for `baseos-<target>-*.bosupd`); the format is BasedOS's own, as its slots are files |
+| Updates | `baseos-gkd350hultra-<ver>.bosupd` at the card root, `format=basedos-update/1`: a tar of `manifest` and the system layer (`tools/mkupdate.py`; `basedos-update` installs it as `rootfs.new` when asked, at boot after spruce's updater requests it or from the maintenance menu, and the initrd puts it in place at the restart) | my355's name and manifest style (spruce looks for `baseos-<target>-*.bosupd`); the format is BasedOS's own (one system image, no slots) |
 | Logs | `/data/basedos.log` (mirroring to the card is not done yet) | both |
 
 ## eMMC layout
@@ -113,7 +113,7 @@ complete and bootable.
 |---|---|
 | sectors 0 to 32767 | stock's MBR, idbloader and U-Boot FIT. Never written. |
 | p1 vfat, 3 GB (`/flash` under stock, `/boot` under BasedOS) | stock's own files, used in place and never changed: `SYSTEM` (2.3 GB, mounted read-only at `/stock`), `Image`, DTBs (booted by BasedOS's boot script); `boot.scr` (BasedOS's own while BasedOS is on; stock's own kept beside it as `boot.scr.stock`, outside BasedOS's folder: stock's file under another name, renamed back at uninstall); `basedos/`: `initrd.uimg`, the system layer (`rootfs.squashfs`; an installed update waits as `rootfs.new` until the restart) |
-| p2 ext4, 11.6 GB (stock's `/storage`) | stock's data; `basedos-data/`, BasedOS's `/data` (logs, update state, accounts, Wi-Fi, SSH keys) |
+| p2 ext4, 11.6 GB (stock's `/storage`) | stock's data; `basedos-data/`, BasedOS's `/data` (logs, update state, accounts, SSH host keys; its Wi-Fi config is built in RAM each time) |
 | `boot0`, `boot1` | an old Amlogic loader the RK3576 never reads; left alone |
 
 Leaving it: `basedos-boot` (maintenance menu, Start at power-on) boots stock once, disables

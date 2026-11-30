@@ -107,12 +107,12 @@ script is back.
 | You do | BasedOS does |
 |---|---|
 | Power on | boots in about 4 s to spruce's menu |
-| Power on **holding Select** | **maintenance mode**: no spruce; Wi-Fi and SSH, BasedOS's version and build, and a menu (Up/Down, A): **Boot Stock OS** (this boot only); **Install update** (a `.bosupd` from the card: see Updates); **Disable BasedOS** (stock boots from then on; **Ports > BasedOS > Enable BasedOS** in stock turns BasedOS back on); **Uninstall BasedOS** (removes its files and settings from the device while it restarts, then starts stock; stock is as before the install); Restart; Power off. Updating, disabling and uninstalling want A, B, X, Y tapped in that order (as the recovery card); any other button goes back. The screen shows the address to SSH to once Wi-Fi is up |
+| Power on **holding Select** | **maintenance mode**: no spruce; Wi-Fi and SSH, BasedOS's version and build, and a menu (Up/Down, A): **Boot Stock OS** (this boot only); **Install update** (a `.bosupd` from the card: see Updates); **Disable BasedOS** (stock boots from then on; **Ports > BasedOS > Enable BasedOS** in stock turns BasedOS back on); **Uninstall BasedOS** (removes its files and settings from the device while it restarts, then starts stock; stock is as before the install); Restart; Power off. Updating, disabling and uninstalling want A, B, X, Y tapped in that order (as the recovery card); any other button goes back. The screen shows the address to SSH to once Wi-Fi is up; until then the network it's joining, or why it joins none (no `wifi_ssid` in the card's `baseos.conf` and no network saved in stock, say) |
 | Power on **holding Start** | **stock, for this boot**: BasedOS restarts into stock once; the next power-on is BasedOS again |
 | Power on **holding another button** | whatever `/data/boot-keys.conf` maps it to (none by default): maintenance mode, stock once, or a frontend on the card other than the first one found. The format and the button names are in `/usr/share/basedos/boot-keys.conf`; copy it to `/data/` to change it. The boot screen labels the mapped buttons: Select's and Start's beside the buttons themselves ("Maintenance", "Boot Stock OS" by default), any other in a list |
 | Hold **Volume Up + Volume Down** together **3 s** | clean shutdown with any frontend, also a hung one: programs get 3 s to save and quit, then the card is synced and unmounted (`basedos-shutdown-keys`). Holding power is the frontend's (spruce: Button Settings > Power button hold time) |
 | Tap power (in spruce) | sleep; tap again to wake. spruce's "Shutdown after sleeping" works |
-| Pull and reinsert the card | the card is found again; a card that wasn't unmounted cleanly is checked first (the screen counts the seconds) |
+| Pull and reinsert the card | the card is found again; a FAT32 card that wasn't unmounted cleanly is checked first (the screen counts the seconds), an exFAT card only if it won't mount |
 
 Without a card, or with a card that has no frontend on it (a setup card, say), BasedOS waits
 for one and says so on screen; a card with a frontend put in then starts it. While it waits, the
@@ -166,9 +166,9 @@ key, in memory, for as long as maintenance mode runs), never the text itself.
   when you ask, in either of two ways:
   - **spruce's firmware update app**: it downloads the update (or finds one you put at the root of
     the card), asks you, and restarts; BasedOS installs it while starting, before spruce, and
-    restarts once more into the new version. (The app's download only sees GitHub's latest full
-    release, so while BasedOS has only pre-releases, download the `.bosupd` from the release page
-    yourself and put it at the root of the card.)
+    restarts once more into the new version. It looks at the newest release, pre-releases
+    included, and offers it only when it's newer than the build you have (a development build
+    newer than every release is left alone).
   - **The maintenance menu** (Select held at power-on): **Install update** lists the `.bosupd`
     files on the card, older ones too (you're choosing by hand), and installs the one you pick. It
     asks for A, B, X, Y.
@@ -183,8 +183,9 @@ key, in memory, for as long as maintenance mode runs), never the text itself.
   didn't verify). Rename one back to `.bosupd` to have it looked at again.
 - An update holds only BasedOS's own files, never your device's stock firmware (BasedOS uses
   stock's kernel, its modules, the GPU drivers and the firmware in place). Each BasedOS release is
-  made for one stock firmware build; an update for another one is refused. To see what an update
-  would do, from SSH: `basedos-update status`.
+  made for one stock firmware build; an update for another one is refused. To see what the updates on
+  the card are and whether one installs at the next boot (only when asked), from SSH:
+  `basedos-update status`.
 - An update doesn't carry BasedOS's boot files either: the boot script and the initrd, which put
   the update in place and count failed starts, so a bad one would stop every start. They come
   with setup; a change needs a developer update (`tools/dev/update-basedos.sh`) for now. An
@@ -196,7 +197,8 @@ key, in memory, for as long as maintenance mode runs), never the text itself.
   keeps starting stock until setup's **Repair** (or deleting `boot-attempts` in BasedOS's data
   folder) resets it.
   A start that gets as far as BasedOS's own start-up counts as a good one, even when its data
-  partition needs a check it can't do by itself.
+  partition needs a check it can't do by itself: that partition is then only read for the rest
+  of that boot, and BasedOS's settings stay in memory (the screen says settings can't be saved).
 - **Bad boot files**: if BasedOS's initrd is missing or damaged, or its whole folder is gone,
   the boot script boots stock (with its folder deleted: tested 2026-11-21).
   Updates never change the boot files, so after a bad update stock still starts, and setup can
@@ -208,7 +210,8 @@ key, in memory, for as long as maintenance mode runs), never the text itself.
   restarting it, stops anything it left running, and says the frontend isn't starting, instead of
   looping. BasedOS brings up no Wi-Fi or SSH there. Select or Start held for a second restart
   into maintenance mode (Wi-Fi and SSH) or stock, and Volume Up + Volume Down held 3 s powers off.
-- **Card checks**: a card left dirty by a power cut is checked (`fsck`) once before use.
+- **Card checks**: a FAT32 card left dirty by a power cut is checked (`fsck`) once before use; an
+  exFAT card is checked only if it won't mount.
 - **Clean shutdown**: BasedOS's own power-off and restart (the volume-key combo, SSH) turn off a
   swap file on the card and release anything loop-mounted from it first, as spruce's own power-off
   does, so the card is left clean.

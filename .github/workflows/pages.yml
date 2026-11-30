@@ -41,7 +41,8 @@ jobs:
       - name: Build site/
         run: python tools/site/build.py
       - name: The committed site/ is this build
-        run: git diff --exit-code --stat -- site || { echo "site/ in the repo is stale: run python tools/site/build.py and commit it"; exit 1; }
+        run: |
+          git diff --exit-code --stat -- site || { echo "site/ in the repo is stale: run python tools/site/build.py and commit it"; exit 1; }
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:

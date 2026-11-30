@@ -38,7 +38,13 @@ STATE=/run/basedos
 basedos_network() {
 	[ -f $STATE/basedos-network ] && return 0
 	touch $STATE/basedos-network
-	# The card's baseos.conf first: its network for the Wi-Fi, root's password for SSH.
+	# The card's baseos.conf first: its network for the Wi-Fi, root's password for SSH. Early in a
+	# boot the card may not be probed yet (rcS's try usually came first): up to the 2 s the usual
+	# path polls fast for. Later (from a waiting screen) it would have been: one try. In the
+	# background, so the menu is up at once. Without a card, the defaults.
+	_i=0 _n=1
+	[ "$(cut -d. -f1 /proc/uptime)" -lt 10 ] && _n=40
+	until QUIET=1 /usr/sbin/mount-frontend 2>/dev/null || [ $((_i += 1)) -ge $_n ]; do sleep 0.05; done
 	/usr/sbin/basedos-config --wifi || log "basedos-config failed (exit $?)"
 	/etc/init.d/network up
 	/etc/init.d/sshd --configured
@@ -238,11 +244,6 @@ if [ ! -f $STATE/session-checked ]; then
 fi
 if [ -f $STATE/maintenance ]; then
 	log "maintenance mode: no frontend; SSH is up once Wi-Fi is"
-	# The card's baseos.conf names the network and root's password (basedos_network), and rcS's
-	# early try usually came before the card was probed: the 2 s the usual path polls fast for,
-	# so a card that's there is read (without one, the defaults).
-	_i=0
-	until QUIET=1 /usr/sbin/mount-frontend 2>/dev/null || [ $_i -ge 40 ]; do sleep 0.05; _i=$((_i + 1)); done
 	maintenance_screen
 	basedos_network &
 	# The menu on the boot screen (stock once, an update, disable BasedOS, uninstall, restart, power off).

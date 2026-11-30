@@ -18,13 +18,14 @@ fi
 [ "$1" = up ] || exit 0
 
 conf=/run/basedos/wpa_supplicant.conf
-[ -f "$conf" ] || { log "BasedOS Wi-Fi: no network to join"; exit 0; }
+# basedos-config has said why on the screen (wifi_state).
+[ -f "$conf" ] || { log "BasedOS Wi-Fi: no network to join"; [ -f "$WIFI_STATE" ] || wifi_state "no Wi-Fi network to join"; exit 0; }
 # A frontend's supplicant and DHCP client may still hold wlan0; one of each on it.
 killall wpa_supplicant udhcpc 2>/dev/null
 sleep 0.5
 ip link set wlan0 up
 mkdir -p /run/wpa_supplicant
 wpa_supplicant -B -i wlan0 -D nl80211,wext -c "$conf" -P /run/wpa_supplicant.pid -f /run/basedos/wpa_supplicant.log ||
-	{ log "wpa_supplicant failed"; exit 1; }
+	{ log "wpa_supplicant failed"; wifi_state "no Wi-Fi: it didn't start"; exit 1; }
 udhcpc -i wlan0 -b -R -x hostname:"$(hostname)" -p /run/udhcpc.pid -s /usr/share/udhcpc/default.script
 log "BasedOS Wi-Fi: wpa_supplicant and udhcpc started (the lease is logged when it arrives)"

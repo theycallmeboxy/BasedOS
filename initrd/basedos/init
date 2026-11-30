@@ -68,8 +68,16 @@ if $bb mount -t ext4 -o noatime $P2 /p2 2>/dev/null; then
 			if $bb cp /p1/boot.scr.stock /p1/boot.scr.new && $bb sync &&
 				echo 3 > /proc/sys/vm/drop_caches &&
 				[ "$($bb sha256sum < /p1/boot.scr.new | $bb cut -c1-64)" = "$want" ] &&
-				$bb mv /p1/boot.scr.new /p1/boot.scr && $bb sync &&
-				[ "$($bb sha256sum < /p1/boot.scr | $bb cut -c1-64)" = "$want" ]; then
+				$bb mv /p1/boot.scr.new /p1/boot.scr && $bb sync; then
+				# The switch is made: stock's script is boot.scr. If it doesn't read back as written,
+				# BasedOS's files stay (stock boots or not, they're what BasedOS would need again),
+				# and the log says so rather than that BasedOS stays.
+				if [ "$($bb sha256sum < /p1/boot.scr | $bb cut -c1-64)" != "$want" ]; then
+					$bb rm -f /p2/basedos-data/uninstall
+					$bb sync
+					$bb mount -o remount,ro /p1
+					fallback "uninstall: stock's boot script is in place but didn't read back as written; BasedOS's files are kept"
+				fi
 				for d in /p2/games-internal/roms/ports /p2/roms/ports /p2/.config/modules; do
 					$bb rm -f "$d/BasedOS.sh" "$d/Enable BasedOS.sh" "$d/Disable BasedOS.sh" \
 						"$d/Return to BasedOS.sh" "$d/Uninstall BasedOS.sh"

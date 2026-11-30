@@ -9,7 +9,8 @@ BASEDOS_LOG=/data/basedos.log
 log() {
 	read -r _up _ < /proc/uptime
 	_l="[$_up] ${0##*/}: $*"
-	if [ -d /data ] && [ -w /data ]; then echo "$_l" >> "$BASEDOS_LOG"; else echo "$_l" >> /run/basedos/early.log; fi
+	# -w is true for root on a read-only /data too: the append itself says whether /data took it.
+	{ echo "$_l" >> "$BASEDOS_LOG"; } 2>/dev/null || echo "$_l" >> /run/basedos/early.log
 	echo "$_l" > /dev/kmsg 2>/dev/null
 }
 
@@ -61,13 +62,27 @@ splash_boot_info() {
 # Maintenance mode's screen: what it is, how to reach it and how to leave. Refreshed when Wi-Fi
 # gets an address (udhcpc's default.script).
 maintenance_screen() {
-	_ip=$(ip -4 addr show wlan0 2>/dev/null | sed -n 's/.*inet \([0-9.]*\).*/\1/p' | head -1)
 	{
 		echo "!MAINTENANCE MODE"
-		if [ -n "$_ip" ]; then printf 'SSH:\troot@%s\n' "$_ip"; else printf 'SSH:\twaiting for Wi-Fi\n'; fi
+		ssh_line
 		printf "Password:\troot, or the card's baseos.conf\n"
 	} > "$SPLASH_INFO"
 	splash "$@"
+}
+
+# Maintenance mode's Wi-Fi as the screen says it: wifi_state <text> sets it (basedos-config, the
+# network script), ssh_line prints the SSH line: the address once there is one, else the state
+# (what it's joining, or why it joins nothing), so the screen never waits on a network that
+# won't come.
+WIFI_STATE=/run/basedos/wifi-state
+wifi_state() { echo "$1" > $WIFI_STATE; }
+ssh_line() {
+	_ip=$(ip -4 addr show wlan0 2>/dev/null | sed -n 's/.*inet \([0-9.]*\).*/\1/p' | head -1)
+	if [ -n "$_ip" ]; then
+		printf 'SSH:\troot@%s\n' "$_ip"
+	else
+		printf 'SSH:\t%s\n' "$(cat $WIFI_STATE 2>/dev/null || echo "waiting for Wi-Fi")"
+	fi
 }
 
 # Boot keys: a button held at power-on picks this boot's action (frontend-session reads them

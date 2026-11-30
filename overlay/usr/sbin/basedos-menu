@@ -22,10 +22,9 @@ sel=1
 # draw [status]: the menu, the selected line highlighted; the status line says how to use it
 # unless there's something else to say.
 draw() {
-	_ip=$(ip -4 addr show wlan0 2>/dev/null | sed -n 's/.*inet \([0-9.]*\).*/\1/p' | head -1)
 	{
 		echo "!MAINTENANCE MODE"
-		if [ -n "$_ip" ]; then echo "SSH:${TAB}root@$_ip"; else echo "SSH:${TAB}waiting for Wi-Fi"; fi
+		ssh_line
 		echo "Password:${TAB}root, or the card's baseos.conf"
 		printf 'Version:\t%s\nBuild:\t%s\n' "$BASEOS_VERSION" "$BASEOS_BUILD"
 		echo ""
@@ -123,9 +122,12 @@ MSG=""
 run() {
 	MSG=""
 	case "$1" in
+	# The actions that restart only ask init (reboot, poweroff, basedos-boot's --reboot) and return
+	# at once: on success, wait here, so the menu isn't drawn again over the shutdown.
 	stock-once)
 		draw "Starting stock..."
-		basedos-boot stock-once --reboot || MSG="Couldn't start stock." ;;
+		basedos-boot stock-once --reboot && while :; do sleep 3600; done
+		MSG="Couldn't start stock." ;;
 	update)
 		# A .bosupd on the card, picked by hand (older ones too).
 		[ -f /run/basedos/data-ok ] || { MSG="Can't update: settings storage unavailable."; return; }
@@ -139,11 +141,15 @@ run() {
 			*) echo "$_b  (can't install: $_w)" ;;
 			esac
 		done)
+		# One label a line, taken as they are: split on newlines only, and no globbing (a build
+		# name is card data; a * in it would add labels and shift the choice off its file).
 		_old_ifs=$IFS; IFS='
 '
+		set -f
 		# shellcheck disable=SC2086
-		pick "Install which update?" "Installed now: $BASEOS_BUILD" "" - $_labels || { IFS=$_old_ifs; return; }
-		IFS=$_old_ifs
+		pick "Install which update?" "Installed now: $BASEOS_BUILD" "" - $_labels; _rc=$?
+		set +f; IFS=$_old_ifs
+		[ $_rc -eq 0 ] || return
 		_line=$(echo "$_list" | sed -n "${PICKED}p")
 		_p=${_line%%|*} _r=${_line#*|} _b=${_r%%|*} _r=${_r#*|} _k=${_r%%|*} _w=${_r#*|}
 		[ "$_k" = no ] && { MSG="$_b can't be installed: $_w."; return; }
@@ -157,15 +163,21 @@ run() {
 		confirm "Disable BasedOS?" "The device boots stock instead of BasedOS." "BasedOS stays installed." \
 			"To start it again: Ports > BasedOS > Enable BasedOS." || return
 		draw "Disabling BasedOS..."
-		basedos-boot disable --reboot || MSG="Couldn't disable BasedOS." ;;
+		basedos-boot disable --reboot && while :; do sleep 3600; done
+		MSG="Couldn't disable BasedOS." ;;
 	uninstall)
 		confirm "Uninstall BasedOS?" "Removes BasedOS and its settings. Stock stays as it is." || return
 		draw "Uninstalling BasedOS..."
-		basedos-boot uninstall --reboot || MSG="Couldn't uninstall BasedOS." ;;
+		basedos-boot uninstall --reboot && while :; do sleep 3600; done
+		MSG="Couldn't uninstall BasedOS." ;;
 	reboot)
-		draw "Restarting..."; reboot ;;
+		draw "Restarting..."
+		reboot && while :; do sleep 3600; done
+		MSG="Couldn't restart." ;;
 	poweroff)
-		draw "Powering off..."; poweroff ;;
+		draw "Powering off..."
+		poweroff && while :; do sleep 3600; done
+		MSG="Couldn't power off." ;;
 	esac
 }
 
@@ -173,7 +185,8 @@ run() {
 touch /run/basedos/menu-running
 draw
 listen
-ipdrawn=$(cat /run/basedos/wifi-ip 2>/dev/null)
+wifi_now() { cat /run/basedos/wifi-ip "$WIFI_STATE" 2>/dev/null; }
+ipdrawn=$(wifi_now)
 while :; do
 	_k=""
 	if ! read -r -t 1 _k <&5; then
@@ -188,7 +201,8 @@ while :; do
 		draw "$MSG"
 		listen ;;
 	esac
-	# The address appears once Wi-Fi is up (udhcpc's script writes it there).
-	ipnow=$(cat /run/basedos/wifi-ip 2>/dev/null)
+	# The address appears once Wi-Fi is up (udhcpc's script writes it there), or the reason there
+	# won't be one (WIFI_STATE).
+	ipnow=$(wifi_now)
 	[ "$ipnow" != "$ipdrawn" ] && { ipdrawn=$ipnow; draw "$MSG"; }
 done

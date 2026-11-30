@@ -140,7 +140,9 @@ member() {
 	tar -xOf "$1" "$2" > "$3.new" 2>/dev/null & _p=$!
 	_was=""
 	while kill -0 $_p 2>/dev/null; do
-		_pc=$(( $(size_of "$3.new") * 50 / _all ))
+		# Nothing yet when the background job hasn't opened its file: 0.
+		_sz=$(size_of "$3.new")
+		_pc=$(( ${_sz:-0} * 50 / _all ))
 		[ "$_pc" = "$_was" ] || { splash "$5 $_pc %"; _was=$_pc; }
 		sleep 0.25
 	done
@@ -245,7 +247,8 @@ status() {
 		_any=1
 		evaluate "$_p"; _r=$?
 		case $_r in
-		0) echo "$_p: $EV_VERSION ($EV_BUILD) WILL BE INSTALLED at the next boot" ;;
+		0) if [ -f "$REQUEST" ]; then echo "$_p: $EV_VERSION ($EV_BUILD) WILL BE INSTALLED at the next boot (requested)"
+		   else echo "$_p: $EV_VERSION ($EV_BUILD) can be installed (when asked: basedos-update request, or the maintenance menu)"; fi ;;
 		1) echo "$_p: $EV_VERSION ($EV_BUILD) skipped: $EV_REASON" ;;
 		*) echo "$_p: refused: $EV_REASON" ;;
 		esac

@@ -2,10 +2,12 @@
 # BasedOS system start (BusyBox init sysinit). Brings up the minimum, mounts the
 # card, then frontend-session (respawned by init) takes over.
 export PATH=/usr/bin:/usr/sbin
-. /usr/lib/basedos/functions
-
+# /proc before the functions: they read the boot disk from /proc/cmdline (the initrd unmounted its
+# /proc before handing over).
 mount -t proc proc /proc
 mount -t sysfs sys /sys
+. /usr/lib/basedos/functions
+
 mkdir -p /dev/pts /dev/shm
 # Device nodes are the kernel's (devtmpfs, mounted by the initrd), with the kernel's modes;
 # nothing rewrites them (BusyBox mdev without an mdev.conf made /dev/null root-only). Firmware is
@@ -38,7 +40,16 @@ mkdir -p /run/p2
 # The clock first: e2fsck compares the superblock's times with it, and a clock at 1970 would
 # make it check the whole filesystem (or refuse, times "in the future").
 hwclock -u -s 2>/dev/null || early_rtc=1
-e2fsck -p $BOOT_P2 > /run/basedos/e2fsck.log 2>&1
+# Quick on a clean filesystem; one with errors gets a full check, which can take a while: after
+# the first second the screen counts the seconds.
+e2fsck -p $BOOT_P2 > /run/basedos/e2fsck.log 2>&1 &
+_p=$! _t=0
+while kill -0 $_p 2>/dev/null; do
+	usleep 250000
+	_t=$((_t + 1))
+	[ $((_t % 4)) -eq 0 ] && kill -0 $_p 2>/dev/null && splash "Checking BasedOS's storage... $((_t / 4)) s"
+done
+wait $_p
 fsck_rc=$?
 data_ok=0
 if [ $fsck_rc -lt 4 ] && mount -t ext4 -o noatime $BOOT_P2 /run/p2 &&
@@ -52,10 +63,13 @@ else
 	mount -t tmpfs tmpfs /data
 	# This boot still reached userspace: clear the initrd's count on p2 all the same (it writes
 	# there itself every boot), or a p2 that needs a manual check would end in stock for good
-	# from the 6th boot.
+	# from the 4th boot.
 	if grep -q "^$BOOT_P2 /run/p2 " /proc/mounts || mount -t ext4 -o noatime $BOOT_P2 /run/p2 2>/dev/null; then
 		rm -f /run/p2/basedos-data/boot-attempts
 		sync
+		# Nothing more is written to a filesystem e2fsck left errors on: read-only from here (what
+		# would write there this boot refuses: stock once, Disable, Uninstall).
+		mount -o remount,ro /run/p2 2>/dev/null || log "couldn't remount $BOOT_P2 read-only"
 	fi
 fi
 # The log keeps about the last 256 KB: one older copy, replaced when the current one outgrows it.
@@ -73,6 +87,13 @@ for f in passwd group shadow; do
 	[ -s /data/etc/$f ] || cp /usr/share/basedos/accounts/$f /data/etc/$f
 done
 chmod 600 /data/etc/shadow
+# root's password is shadow's ("x"; locked there until basedos-config sets it from baseos.conf).
+# Accounts seeded before had an empty field, which BusyBox login (the serial console) takes as no
+# password: they get the "x".
+if awk -F: '$1 == "root" && $2 == "" { f = 1 } END { exit !f }' /data/etc/passwd 2>/dev/null; then
+	awk -F: -v OFS=: '$1 == "root" && $2 == "" { $2 = "x" } { print }' /data/etc/passwd > /data/etc/passwd.new &&
+		mv -f /data/etc/passwd.new /data/etc/passwd && log "accounts: root's password is shadow's now"
+fi
 
 hostname -F /etc/hostname
 [ -f /data/machine-id ] || cat /proc/sys/kernel/random/uuid | tr -d - > /data/machine-id

@@ -7,7 +7,13 @@ rc=0
 check() { # check <shell> <file>
 	"$1" -n "$2" || { echo "SYNTAX ($1): $2"; rc=1; }
 }
-for f in $(git ls-files 2>/dev/null); do
+# The repo's files from git, or, where git can't read this checkout (a source tarball, a worktree
+# made on Windows seen from WSL), every file outside the build's own folders.
+files() {
+	git ls-files 2>/dev/null && [ -n "$(git ls-files 2>/dev/null | head -n 1)" ] && return
+	find . \( -name .git -o -name out -o -name prepared -o -name work -o -name __pycache__ \) -prune -o -type f -print | sed 's#^\./##'
+}
+for f in $(files); do
 	[ -f "$f" ] || continue
 	case "$(head -n 1 "$f" 2>/dev/null)" in
 	'#!'*bash*) check bash "$f" ;;
@@ -19,6 +25,4 @@ done
 for f in overlay/usr/lib/basedos/functions overlay/usr/share/basedos/stock/screen.sh tools/wsl/needs.sh tools/wsl/syntax.sh; do
 	check dash "$f"
 done
-# git missing (a source tarball): the list above can't be made.
-[ -n "$(git ls-files 2>/dev/null | head -n 1)" ] || { echo "syntax.sh: no git; only the sourced files were checked" >&2; rc=1; }
 exit $rc

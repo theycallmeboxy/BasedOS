@@ -1,0 +1,9 @@
+# prepared/: the files BasedOS's build takes as given (not built from this repo), each pinned by its
+# SHA-256; tools/wsl/build.sh refuses to build with any other. Changing one is a reviewed change here:
+# say where the new file comes from (alpine/SOURCE names BusyBox's Alpine package and its
+# APKINDEX checksum; release-sources.sh builds the source offer from that name).
+ebd2865edcab0b590c7d0edb70d3e782cbfb541e518a390ced3a3e186509bc7f  alpine/busybox.static
+d0edc457663533d1548980fcce260e764b60954a9d8bb4f6921fba416d8df5b7  alpine/busybox.list
+afc26756b2e5bbfa5bd046942ff10460be7dd8201745a4502a65496c1e686c1e  alpine/SOURCE
+f2bac2f2e82ea0997d096aa7062629a3d1cc2af918d7c304db3610a93a82be97  maskrom/rk3576_usb_loader_ddr1.13_usbplug1.04.bin
+9f27274fba8bfcd323e5696de79a7fd347cafe749ac6347f53e6514286ed30f8  maskrom/LICENSE.rkbin.txt

@@ -32,6 +32,17 @@ cp "$BRW/buildroot-$BRVER.tar.gz" "$S/buildroot/"
 for t in out:aarch64 out-armhf:armhf; do
 	L=$BRW/${t%%:*}/legal-info
 	[ -f "$L/manifest.csv" ] || { echo "no legal-info in $L (make legal-info)" >&2; exit 1; }
+	# legal-info must be of the packages built now: its saved config against the tree's .config
+	# (the settings, not the comments or BasedOS's version string, which changes every commit).
+	_cfg() { grep -v -e '^#' -e '^$' -e '^BR2_EXTERNAL_BASEDOS_VERSION=' "$1" | sort; }
+	_cfg "$BRW/${t%%:*}/.config" > "$S/.config.now"
+	_cfg "$L/buildroot.config" > "$S/.config.legal"
+	cmp -s "$S/.config.now" "$S/.config.legal" || {
+		echo "legal-info in $L isn't of the current config (packages changed since): make legal-info again" >&2
+		diff "$S/.config.legal" "$S/.config.now" | grep '^[<>]' | head -20 >&2
+		exit 1
+	}
+	rm -f "$S/.config.now" "$S/.config.legal"
 	mkdir -p "$S/buildroot/${t#*:}"
 	cp -r "$L/manifest.csv" "$L/buildroot.config" "$L/licenses" "$L/README" "$S/buildroot/${t#*:}/"
 	cp -rn "$L/sources/." "$S/buildroot/sources/"

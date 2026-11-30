@@ -202,19 +202,32 @@ card_gb() {
 }
 fetch() { curl -fsSL --retry 3 -o "$2" "$1"; }  # fetch <url> <file>
 # release_file <name>: the release's file in $HERE, downloaded from the release into RAM when it
-# isn't beside the script, checked against the release's SHA256SUMS either way.
+# isn't beside the script, and checked either way: against the release's SHA256SUMS, or against
+# a finished development build's own list (out/build.sha256, which tools/wsl/build.sh writes
+# last). Files beside the script with neither list aren't used (a build stopped part-way, a stale
+# file in /tmp): they're fetched from the release instead, which a copy of the script that belongs
+# to no release can't do.
+CHECKED_BY=""
+sums_file() {
+	for _s in SHA256SUMS build.sha256; do [ -s "$HERE/$_s" ] && { echo "$HERE/$_s"; return 0; }; done
+	return 1
+}
 release_file() {
-	if [ ! -s "$HERE/$1" ]; then
-		case "$RELEASE_TAG" in @*) die "this copy of the script belongs to no release: run it from a release folder" ;; esac
+	if [ ! -s "$HERE/$1" ] || ! sums_file > /dev/null; then
+		case "$RELEASE_TAG" in @*) die "this copy of the script belongs to no release: run it from a release folder, or from a finished build's out/ (with its build.sha256)" ;; esac
 		[ "$HERE" = "$DL" ] || { HERE=$DL; rm -rf "$DL"; mkdir -p "$DL"; }
 		[ -s "$DL/SHA256SUMS" ] || fetch "$RELEASE_URL/SHA256SUMS" "$DL/SHA256SUMS" ||
 			die "can't download $RELEASE_URL/SHA256SUMS (is Wi-Fi up?)"
 		fetch "$RELEASE_URL/$1" "$DL/$1" || die "can't download $RELEASE_URL/$1 (is Wi-Fi up?)"
 	fi
-	[ -s "$HERE/SHA256SUMS" ] || return 0
-	_w=$(awk -v f="$1" '$2 == f || $2 == "*" f { print $1 }' "$HERE/SHA256SUMS")
-	[ ${#_w} -eq 64 ] || die "the release's SHA256SUMS doesn't list $1"
-	[ "$(sha256sum < "$HERE/$1" | cut -c1-64)" = "$_w" ] || die "$1 doesn't match the release's SHA256SUMS"
+	_sums=$(sums_file) || die "nothing to check $1 against"
+	_w=$(awk -v f="$1" '$2 == f || $2 == "*" f { print $1 }' "$_sums")
+	[ ${#_w} -eq 64 ] || die "${_sums##*/} doesn't list $1"
+	[ "$(sha256sum < "$HERE/$1" | cut -c1-64)" = "$_w" ] || die "$1 doesn't match ${_sums##*/}"
+	case "${_sums##*/}" in
+		SHA256SUMS) CHECKED_BY="the release's SHA256SUMS" ;;
+		*) CHECKED_BY="the build's build.sha256" ;;
+	esac
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -620,7 +633,7 @@ if [ "$TARGET" = install ] || [ "$TARGET" = repair ]; then
 		die "rootfs.squashfs isn't made for this stock build"
 	umount "$T/mnt/rootfs"
 fi
-[ "$REC" = yes ] || [ "$TARGET" = install ] || [ "$TARGET" = repair ] && ok "checked against the release's SHA256SUMS"
+[ "$REC" = yes ] || [ "$TARGET" = install ] || [ "$TARGET" = repair ] && ok "checked against $CHECKED_BY"
 
 # put <src> <dst>: written as <dst>.new, synced, re-read (not from the page cache) and compared,
 # then renamed.
@@ -905,6 +918,8 @@ install)
 	step "Installing BasedOS on the built-in storage"
 	# Checked again here (phase 1 did): stock's boot script must be stock's before it's saved.
 	is_basedos_scr $STOCK_P1/boot.scr && die "$STOCK_P1/boot.scr is BasedOS's already: nothing was written"
+	# It becomes the copy Disable and Uninstall put back: a whole script, or nothing is written.
+	scr_ok $STOCK_P1/boot.scr || die "$STOCK_P1/boot.scr isn't a whole U-Boot script: nothing was written"
 	mount -o remount,rw $STOCK_P1 || die "can't write $STOCK_P1"
 	P1_RW=1
 	# An earlier install that didn't finish: stock's boot script is still stock's, so nothing boots

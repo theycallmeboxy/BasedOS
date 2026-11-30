@@ -44,6 +44,17 @@ config() {
 		grep -q "^$opt=y$" "$BR_OUT/.config" || missing="$missing $opt"
 	done
 	[ -z "$missing" ] || { echo "not set by Buildroot $VER:$missing" >&2; exit 1; }
+	# Buildroot never takes a package's files out of target/ when the package leaves the
+	# defconfig, so the image could still harvest them (and the source offer would lack them):
+	# a package dropped since target/ was built needs a clean build first.
+	_now=$(sed -n 's/^\(BR2_PACKAGE_[A-Z0-9_]*\)=y$/\1/p' "$REPO/buildroot/configs/$DEFCONFIG" | sort)
+	_was=$BR_OUT/.basedos-defconfig-packages
+	if [ -d "$BR_OUT/target" ] && [ -f "$_was" ]; then
+		_gone=$(printf '%s\n' "$_now" | comm -13 - "$_was" | tr '\n' ' ')
+		[ -z "${_gone// /}" ] || { echo "left the defconfig since $BR_OUT/target was built: $_gone
+target/ still has their files: delete $BR_OUT (or make clean there) and build again" >&2; exit 1; }
+	fi
+	printf '%s\n' "$_now" > "$_was"
 	echo "Buildroot $VER configured in $BR_OUT"
 }
 

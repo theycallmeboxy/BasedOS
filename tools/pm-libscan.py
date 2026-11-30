@@ -171,8 +171,12 @@ def main():
             continue
         arch, name = f.split("-", 1)
         with tempfile.TemporaryDirectory() as t:
-            subprocess.run(["unsquashfs", "-q", "-no-xattrs", "-d", t + "/r", os.path.join(rdir, f)],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            # A runtime that didn't unpack would count as shipping nothing, and every library it
+            # carries would show as needed from the system: stop instead.
+            r = subprocess.run(["unsquashfs", "-q", "-no-xattrs", "-d", t + "/r", os.path.join(rdir, f)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+            if r.returncode != 0 or not os.path.isdir(t + "/r"):
+                sys.exit(f"runtime {f} didn't unpack (unsquashfs exit {r.returncode}): {r.stderr.strip()[-500:]}")
             elfs, shipped, _ = scan_tree_files(dir_items(t + "/r"))
         runtimes[(arch, name)] = {"elfs": elfs, "shipped": shipped}
         print(f"runtime {arch} {name}: {len(elfs)} ELF files", file=sys.stderr)

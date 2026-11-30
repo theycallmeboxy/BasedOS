@@ -11,6 +11,12 @@ mkdir -p "$W" "$REPO/out"
 # A build that stops part-way must not leave a release-able out/: the manifest of a whole build
 # (out/build.sha256, written last) goes first; tools/wsl/release.sh needs it.
 rm -f "$REPO/out/build.sha256"
+# The files taken as given (BusyBox, the maskrom loader and its licence) must be the pinned ones
+# (manifest/prepared.sha256): they ship in every image and release.
+(cd "$REPO/prepared" && grep -v '^#' "$REPO/manifest/prepared.sha256" | sha256sum -c --quiet) ||
+	{ echo "prepared/ doesn't match manifest/prepared.sha256 (a file missing or another build of it)" >&2; exit 1; }
+# Shell syntax of BasedOS's own scripts, before anything is built from them.
+sh "$REPO/tools/wsl/syntax.sh"
 # The stock build's name, without the carriage return a Windows-written BUILD file carries.
 tr -d '\r' < "$STOCK/BUILD" > "$W/STOCK_BUILD"
 # Stock's root, unpacked once per stock build (the links into /stock are made against it, and the
@@ -106,10 +112,9 @@ mv "$W/boot.scr.new" "$REPO/out/boot.scr"
 # The RK3576 maskrom USB loader (Rockchip's rkbin DDR init and usbplug, packed by
 # tools/maskrom/mk-usb-loader.py) and rkbin's licence: setup puts them on every recovery card, so a
 # maskrom restore from a PC needs nothing else (docs/recovery.md). Distributable under rkbin's
-# licence, which travels with it. Kept in prepared/maskrom/, checked against its known SHA-256.
+# licence, which travels with it. Kept in prepared/maskrom/, both pinned in
+# manifest/prepared.sha256 (checked at the start).
 USB_LOADER=rk3576_usb_loader_ddr1.13_usbplug1.04.bin
-[ "$(sha256sum < "$REPO/prepared/maskrom/$USB_LOADER" | cut -c1-64)" = f2bac2f2e82ea0997d096aa7062629a3d1cc2af918d7c304db3610a93a82be97 ] ||
-	{ echo "prepared/maskrom/$USB_LOADER missing or not the known build" >&2; exit 1; }
 cp "$REPO/prepared/maskrom/$USB_LOADER" "$REPO/prepared/maskrom/LICENSE.rkbin.txt" "$REPO/out/"
 sh "$REPO/tools/recovery/build.sh" "$REPO" "$W" "$REPO/prepared/alpine/busybox.static" "$REPO/out"
 cp "$REPO/tools/basedos-setup.sh" "$REPO/out/basedos-setup.sh"

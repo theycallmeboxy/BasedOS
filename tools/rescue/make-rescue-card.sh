@@ -117,7 +117,11 @@ for f in Image SYSTEM; do
 done
 
 echo "--- p2: copy of stock /storage (without the ROM mounts)"
-tar -C /storage --exclude=./games-external --exclude=./roms -cf - . | tar -C $MNT/p2 -xf -
+# Both ends checked (no pipefail in sh): the reading tar's status comes out through a file.
+( tar -C /storage --exclude=./games-external --exclude=./roms -cf - .; echo $? > /tmp/rescue-tar-rc ) |
+	tar -C $MNT/p2 -xf - || die "writing the copy of /storage onto the card failed"
+[ "$(cat /tmp/rescue-tar-rc 2>/dev/null)" = 0 ] || die "reading /storage for the copy failed (tar exit $(cat /tmp/rescue-tar-rc 2>/dev/null))"
+rm -f /tmp/rescue-tar-rc
 mkdir -p $MNT/p2/games-external/roms $MNT/p2/roms
 rm -f $MNT/p2/.please_resize_me $MNT/p2/.please_resize_roms_partition
 echo "GKD 350H Ultra rescue card, built $(date -Iseconds) from $(grep ^BUILD_ID /etc/os-release)" > $MNT/p2/.rescue-card

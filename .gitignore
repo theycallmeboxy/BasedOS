@@ -6,3 +6,25 @@ prepared/
 *.cpio*
 out/
 __pycache__/
+.venv/
+
+# Stock's files and what the tools make from them (stock's boot script, its device trees, a
+# decompiled DTS, its kernel and SYSTEM, the loader): never published. Not a stock file? Add it
+# with git add -f and say why in the commit.
+*.dtb
+*.dtbo
+*.dts
+*.dtsi
+*.scr
+*.uimg
+*.bin
+*.zst
+*.xz
+*.gz
+*.tar
+*.zip
+Image
+Image.*
+SYSTEM
+KERNEL
+*.stock

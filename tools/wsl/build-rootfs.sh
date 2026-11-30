@@ -31,15 +31,25 @@ VEN=$W/vendor SYS=$W/system OUT=$W/rootfs BASE=$W/base
 BR_TARGET=${BR_TARGET:-$HOME/basedos-br/out/target}
 BR32_TARGET=${BR32_TARGET:-$HOME/basedos-br/out-armhf/target}
 VERSION=$(cat "$REPO/VERSION")
-BUILD=$(git -C "$REPO" describe --always --dirty 2>/dev/null || echo unknown)
 # --dirty sees only tracked files. Untracked or ignored files in what the build copies or builds
 # from (the overlay, the initrds, the SDL2 patches...) go into the image too: they make it dirty
-# as well, so a build with them can't carry a clean release name.
-case $BUILD in
-*-dirty) ;;
-*) [ -n "$(git -C "$REPO" status --porcelain --ignored --untracked-files=all -- overlay initrd tools/recovery \
-	tools/boot-ui tools/sdl2 tools/bash buildroot manifest 2>/dev/null | grep -v '__pycache__')" ] && BUILD="$BUILD-dirty" ;;
-esac
+# as well, so a build with them can't carry a clean release name. When git can't answer (not a
+# checkout, or it refuses this one), the build is "unknown-dirty": never taken for a release.
+if BUILD=$(git -C "$REPO" describe --always --dirty 2>/dev/null) && [ -n "$BUILD" ]; then
+	case $BUILD in
+	*-dirty) ;;
+	*)
+		if _st=$(git -C "$REPO" status --porcelain --ignored --untracked-files=all -- overlay initrd tools/recovery \
+			tools/boot-ui tools/sdl2 tools/bash buildroot manifest 2>/dev/null); then
+			[ -n "$(printf '%s\n' "$_st" | grep -v '__pycache__')" ] && BUILD="$BUILD-dirty"
+		else
+			BUILD="$BUILD-dirty"
+		fi ;;
+	esac
+else
+	echo "warning: git can't describe $REPO: the build is named unknown-dirty" >&2
+	BUILD=unknown-dirty
+fi
 case $BUILD in *dirty) BUILD="$BUILD-$(date -u +%Y%m%d%H%M)" ;; esac
 
 rm -rf "$VEN" "$SYS" "$OUT" "$BASE" "$W"/vendor-* "$W/rootfs.squashfs"
@@ -302,32 +312,58 @@ EOF
 
 echo "--- check: nothing of stock's in the system layer"
 # The system layer is what gets published: no file in it may be a copy of a stock file (the
-# links into /stock aren't files).
-python3 - "$SYS" "$VEN" <<'EOF'
+# links into /stock aren't files). Checked against all of stock's root, not only the harvested
+# view: a file that is also anywhere in stock fails, unless BasedOS's own Buildroot build made the
+# same bytes (open-source data both build from the same upstream: alsa-lib's card configs, eudev's
+# rules). Only files of a size the system layer has are hashed.
+python3 - "$SYS" "$VEN" "$W/stock-root" "$BR_TARGET" "$BR32_TARGET" <<'EOF'
 import hashlib, os, sys
-sys_root, ven = sys.argv[1], sys.argv[2]
+sys_root, ven, stock, br, br32 = sys.argv[1:6]
 def digest(p):
     h = hashlib.sha256()
     with open(p, "rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
-vendor = set()
-for root, _, files in os.walk(ven):
-    for f in files:
-        p = os.path.join(root, f)
-        if os.path.isfile(p) and not os.path.islink(p) and os.path.getsize(p) > 0:
-            vendor.add(digest(p))
+def files(top):
+    for root, _, names in os.walk(top):
+        for n in names:
+            p = os.path.join(root, n)
+            if os.path.isfile(p) and not os.path.islink(p) and os.path.getsize(p) > 0:
+                yield p
+ours = {}
+for p in files(sys_root):
+    ours.setdefault(os.path.getsize(p), []).append(p)
+def hashes(top):
+    out = set()
+    for p in files(top):
+        if os.path.getsize(p) in ours:
+            out.add(digest(p))
+    return out
+vendor = hashes(ven)
+stock_all = hashes(stock)
+built = hashes(br) | (hashes(br32) if os.path.isdir(br32) else set())
 bad = []
-for root, _, files in os.walk(sys_root):
-    for f in files:
-        p = os.path.join(root, f)
-        if os.path.isfile(p) and not os.path.islink(p) and os.path.getsize(p) > 0 and digest(p) in vendor:
+for size, ps in ours.items():
+    for p in ps:
+        d = digest(p)
+        if d in vendor or (d in stock_all and d not in built):
             bad.append(os.path.relpath(p, sys_root))
 if bad:
-    sys.exit("system layer holds stock files: " + " ".join(bad))
+    sys.exit("system layer holds stock files: " + " ".join(sorted(bad)))
 print("ok")
 EOF
+
+echo "--- check: no debugger in the system layer"
+# gdb and strace are for a developer's bundle only (Buildroot's target/ may still hold them from
+# one): never in the image.
+for f in usr/bin/gdb usr/bin/gdbserver usr/bin/strace usr/bin/strace-log-merge; do
+	if [ -e "$SYS/$f" ] || [ -L "$SYS/$f" ]; then
+		echo "system layer holds $f: gdb and strace stay out of the image" >&2
+		exit 1
+	fi
+done
+echo "ok"
 
 echo "--- merged view"
 # The system layer with stock's linked files in place of the links, as the running system sees it.

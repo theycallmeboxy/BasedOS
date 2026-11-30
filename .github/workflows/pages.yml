@@ -1,5 +1,7 @@
 # The web docs on GitHub Pages: site/ built fresh from the docs (tools/site/build.py, standard
-# library only) on every push to main that touches them, then deployed.
+# library only) on every push to main that touches them, then deployed. The committed site/ must
+# be that same build (run build.py before committing docs): a stale copy fails here, before deploy.
+# Actions are pinned to commits (the job can mint Pages tokens); the tag each was is beside it.
 name: Pages
 
 on:
@@ -7,8 +9,10 @@ on:
     branches: [main]
     paths:
       - "docs/**"
+      - "site/**"
       - "tools/site/**"
       - "tools/boot-ui/font.h"
+      - "tools/boot-ui/OFL-Terminus.txt"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -17,9 +21,11 @@ permissions:
   pages: write
   id-token: write
 
+# One deploy at a time; one already under way finishes (a cancelled deploy can leave Pages
+# half-updated), the newest waiting one runs after it.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -28,15 +34,17 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
       - name: Build site/
         run: python tools/site/build.py
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - name: The committed site/ is this build
+        run: git diff --exit-code --stat -- site || { echo "site/ in the repo is stale: run python tools/site/build.py and commit it"; exit 1; }
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: site
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

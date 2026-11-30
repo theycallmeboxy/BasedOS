@@ -34,8 +34,9 @@ by `basedos-setup` (power to spruce's menu in about 4 s, boot-time.md). Checked 
   real restores of the eMMC: one verified byte for byte (2026-11-20), one after a boot script hung
   (2026-11-21).
 
-Not done yet: a way for an update to change the boot script and its kernel options, Bluetooth,
-USB storage mode, ScummVM on spruce, and the old-library compat set some ports want
+Not done yet: a way for an update to change the boot script and its kernel options, Bluetooth for
+spruce (frontends that want a sound server or Bluetooth start `basedos-pipewire` and
+`basedos-bluetooth`; spruce uses neither), USB storage mode, ScummVM on spruce, and the old-library compat set some ports want
 (portmaster-libs.md).
 
 ## Architecture (decided 2026-11-20, evening)

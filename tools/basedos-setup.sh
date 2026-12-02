@@ -35,7 +35,7 @@
 #              and the steps). It needs the device's own bootloader to start: a lost bootloader
 #              takes maskrom and a PC, with the card's bootloader.img (docs/recovery.md).
 #
-# Install, Repair and Uninstall offer a recovery card first.
+# Install offers a recovery card first.
 #
 # It states its requirements first, checks every tool and stock's files, asks everything, shows a
 # numbered summary and asks for the typed confirmations (capitals don't matter); only then does it
@@ -71,7 +71,6 @@ say() { printf '%s\n' "$*"; }
 step() { printf '\n%s== %s%s\n' "$C_CYN" "$*" "$C_0"; }
 ok() { printf '%s  ok%s  %s\n' "$C_GRN" "$C_0" "$*"; }
 warn() { printf '%s  !!%s  %s\n' "$C_YEL" "$C_0" "$*"; }
-item() { n=$((n + 1)); printf '  %s%d.%s %s\n' "$C_B" "$n" "$C_0" "$*"; }
 if [ -n "$SCREEN" ]; then
 	# The step as the heading, its last lines under it (warnings highlighted), and UI_STATUS.
 	UI_STEP="" UI_LOG="" UI_STATUS=""
@@ -92,7 +91,6 @@ if [ -n "$SCREEN" ]; then
 	step() { printf '\n== %s\n' "$*"; UI_STEP=$* UI_LOG=""; ui_show; }
 	ok() { say "$*"; }
 	warn() { say "!$*"; }
-	item() { n=$((n + 1)); say "$n. $*"; }
 	# ui_last <text>: the last line on the screen replaced (a checklist entry ticked, a percentage).
 	ui_last() {
 		UI_LOG=$(printf '%s\n' "$UI_LOG" | sed '$d')
@@ -116,7 +114,7 @@ progress() {
 		_pg_pct=$(( ${_pg_done:-0} * 100 / (_pg_total > 0 ? _pg_total : 1) ))
 		[ $_pg_pct -gt 99 ] && _pg_pct=99
 		[ $_pg_pct -lt 0 ] && _pg_pct=0
-		[ "$_pg_pct" = "$_pg_last" ] || { ui_last "$_pg_text $_pg_pct %"; _pg_last=$_pg_pct; }
+		[ "$_pg_pct" = "$_pg_last" ] || { ui_last "$_pg_text ${_pg_pct}%"; _pg_last=$_pg_pct; }
 		sleep 0.25
 	done
 }
@@ -128,12 +126,13 @@ read_since() { echo $(( $(disk_read $1) - $2 )); }
 # size_of <file>...: their total size in bytes.
 size_of() { ls -lnL "$@" | awk '{ s += $5 } END { print s + 0 }'; }
 die() {
-	printf '\n%sSTOPPED:%s %s\n' "$C_RED" "$C_0" "$*" >&2
+	printf '\n%sSetup stopped:%s %s\n' "$C_RED" "$C_0" "$*" >&2
+	[ -n "${PHASE2:-}" ] && printf '%s\n' "Run setup again to finish." >&2
 	cleanup
 	grep -q " $T/" /proc/mounts || rm -rf "$T"
 	if [ -n "$SCREEN" ]; then
-		message "A: back to stock" "!Setup stopped" "$*" "" \
-			"$([ -n "${PHASE2:-}" ] && echo "Run setup again to finish or redo it.")"
+		message "A: back to the stock OS" "!Setup stopped" "$*" "" \
+			"$([ -n "${PHASE2:-}" ] && echo "Run setup again to finish.")"
 		screen_off
 	fi
 	exit 1
@@ -160,8 +159,8 @@ cleanup() {
 # written; during it, a card or an install may be left part-done: setup run again erases the card
 # again, or replaces the unfinished install's folder (stock's boot script is switched last).
 interrupted() {
-	printf '\n%sSTOPPED%s (interrupted): %s\n' "$C_RED" "$C_0" \
-		"$([ -n "${PHASE2:-}" ] && echo "part-way through; run setup again to finish or redo it" || echo "nothing was written")" >&2
+	printf '\n%sSetup stopped.%s %s\n' "$C_RED" "$C_0" \
+		"$([ -n "${PHASE2:-}" ] && echo "It stopped part-way: run setup again to finish." || echo "Nothing was changed.")" >&2
 	cleanup
 	grep -q " $T/" /proc/mounts || rm -rf "$T"
 	exit 130
@@ -169,7 +168,7 @@ interrupted() {
 trap interrupted INT TERM HUP
 ask() {  # ask <prompt> <var>
 	printf '%s%s%s ' "$C_B" "$1" "$C_0"
-	read -r "$2" || die "no answer (run it from an SSH terminal: ssh -t)"
+	read -r "$2" || die "No answer. Run setup from an SSH terminal (ssh -t)."
 }
 yes_no() {  # yes_no <question> <default y|n>: 0 for yes
 	if [ "$2" = y ]; then ask "$1 [Y/n]:" _yn; case "$_yn" in n|N|no|No|NO) return 1 ;; esac; return 0; fi
@@ -177,9 +176,9 @@ yes_no() {  # yes_no <question> <default y|n>: 0 for yes
 }
 confirm_word() {  # confirm_word <word> <what>: the typed confirmation, in any capitals
 	printf '%s' "$C_YEL"
-	ask "Type $1 to $2 (capitals don't matter; anything else stops):" _a
+	ask "Type $1 to $2 (caps insensitive):" _a
 	printf '%s' "$C_0"
-	[ "$(printf '%s' "$_a" | tr a-z A-Z)" = "$1" ] || die "not confirmed; nothing was written"
+	[ "$(printf '%s' "$_a" | tr a-z A-Z)" = "$1" ] || die "Not confirmed. Nothing was changed."
 }
 
 # disk_of <controller>: the mmcblk disk on it.
@@ -207,27 +206,22 @@ fetch() { curl -fsSL --retry 3 -o "$2" "$1"; }  # fetch <url> <file>
 # last). Files beside the script with neither list aren't used (a build stopped part-way, a stale
 # file in /tmp): they're fetched from the release instead, which a copy of the script that belongs
 # to no release can't do.
-CHECKED_BY=""
 sums_file() {
 	for _s in SHA256SUMS build.sha256; do [ -s "$HERE/$_s" ] && { echo "$HERE/$_s"; return 0; }; done
 	return 1
 }
 release_file() {
 	if [ ! -s "$HERE/$1" ] || ! sums_file > /dev/null; then
-		case "$RELEASE_TAG" in @*) die "this copy of the script belongs to no release: run it from a release folder, or from a finished build's out/ (with its build.sha256)" ;; esac
+		case "$RELEASE_TAG" in @*) die "This copy of setup doesn't belong to a release. Run it from a release folder, or from a finished build's out/ folder." ;; esac
 		[ "$HERE" = "$DL" ] || { HERE=$DL; rm -rf "$DL"; mkdir -p "$DL"; }
 		[ -s "$DL/SHA256SUMS" ] || fetch "$RELEASE_URL/SHA256SUMS" "$DL/SHA256SUMS" ||
-			die "can't download $RELEASE_URL/SHA256SUMS (is Wi-Fi up?)"
-		fetch "$RELEASE_URL/$1" "$DL/$1" || die "can't download $RELEASE_URL/$1 (is Wi-Fi up?)"
+			die "Couldn't download the release's checksums. Check the Wi-Fi connection."
+		fetch "$RELEASE_URL/$1" "$DL/$1" || die "Couldn't download $1. Check the Wi-Fi connection."
 	fi
-	_sums=$(sums_file) || die "nothing to check $1 against"
+	_sums=$(sums_file) || die "There are no checksums to check $1 against."
 	_w=$(awk -v f="$1" '$2 == f || $2 == "*" f { print $1 }' "$_sums")
-	[ ${#_w} -eq 64 ] || die "${_sums##*/} doesn't list $1"
-	[ "$(sha256sum < "$HERE/$1" | cut -c1-64)" = "$_w" ] || die "$1 doesn't match ${_sums##*/}"
-	case "${_sums##*/}" in
-		SHA256SUMS) CHECKED_BY="the release's SHA256SUMS" ;;
-		*) CHECKED_BY="the build's build.sha256" ;;
-	esac
+	[ ${#_w} -eq 64 ] || die "$1 isn't in the release's checksums."
+	[ "$(sha256sum < "$HERE/$1" | cut -c1-64)" = "$_w" ] || die "$1 doesn't match the release's checksums, so it may be damaged."
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -235,18 +229,18 @@ release_file() {
 # but release.info (a few KB).
 
 step "Checking"
-[ "$(id -u)" = 0 ] || die "run it as root (ssh -t root@<device>)"
+[ "$(id -u)" = 0 ] || die "Setup must run as root (ssh -t root@<device>)."
 EMMC=$(disk_of $EMMCC)
-[ "$EMMC" = mmcblk0 ] || die "this doesn't look like a GKD 350H Ultra (no eMMC at mmcblk0)"
-grep -q "^/dev/${EMMC}p1 $STOCK_P1 " /proc/mounts || die "run it on stock ROCKNIX ($STOCK_P1 isn't the eMMC's p1)"
+[ "$EMMC" = mmcblk0 ] || die "This doesn't look like a GKD 350H Ultra."
+grep -q "^/dev/${EMMC}p1 $STOCK_P1 " /proc/mounts || die "Run setup from the stock OS."
 # What an earlier run left in RAM goes, but never through a mount: a bind of stock's data partition
 # left under $T (a run killed hard) would take its files with it.
 for m in $(awk -v t="$T/" 'index($2, t) == 1 { print $2 }' /proc/mounts | sort -r); do umount "$m" 2>/dev/null; done
 if grep -q " $T/" /proc/mounts; then
-	printf '\nSTOPPED: something is still mounted under %s; restart the device and run setup again\n' "$T" >&2
+	printf '\nSetup stopped: Something from an earlier run is still mounted (%s). Restart the device and run setup again.\n' "$T" >&2
 	exit 1
 fi
-rm -rf "$T"; mkdir -p "$T" || die "can't make $T"
+rm -rf "$T"; mkdir -p "$T" || die "Couldn't make setup's working folder in memory."
 
 # Every tool setup uses, before anything else (stock's own: a missing one stops it here, not
 # halfway through).
@@ -257,12 +251,13 @@ miss=""
 for c in $TOOLS; do
 	command -v $c >/dev/null 2>&1 || miss="$miss $c"
 done
-[ -z "$miss" ] || die "stock is missing tools setup needs:$miss"
+[ -z "$miss" ] || die "The stock OS is missing tools setup needs:$miss."
 if [ -n "$SCREEN" ]; then
 	printf '%s\n' "tools: $(echo $TOOLS)"
 	ok "[x] Tools: all $(set -- $TOOLS; echo $#) found"
 else
-	ok "tools:" $TOOLS
+	say "checking tools..."
+	say $TOOLS
 fi
 
 # This release, and the stock build it runs on: its BUILD_ID, then the files BasedOS boots and
@@ -271,17 +266,17 @@ release_file release.info
 INFO=$HERE/release.info
 VERSION=$(sed -n 's/^VERSION=//p' "$INFO") BUILD=$(sed -n 's/^BUILD=//p' "$INFO")
 STOCK_BUILD=$(sed -n 's/^STOCK_BUILD=//p' "$INFO" | tr -d '\r') STOCK_ID=$(sed -n 's/^STOCK_BUILD_ID=//p' "$INFO")
-[ -n "$VERSION" ] && [ -n "$STOCK_ID" ] && grep -q '^P1 ' "$INFO" || die "release.info is incomplete"
+[ -n "$VERSION" ] && [ -n "$STOCK_ID" ] && grep -q '^P1 ' "$INFO" || die "The release's information file is incomplete."
 HAVE_ID=$(sed -n 's/^BUILD_ID="\{0,1\}\([0-9a-f]*\)"\{0,1\}$/\1/p' /etc/os-release)
 [ "$HAVE_ID" = "$STOCK_ID" ] ||
-	die "this device's stock is build ${HAVE_ID:-unknown}; BasedOS $VERSION is made for $STOCK_BUILD ($STOCK_ID)"
+	die "This stock OS version isn't supported by this BasedOS release, which is made for $STOCK_BUILD."
 # One line each, ticked as it checks out; the one being read shows how far it has got (SYSTEM takes
 # about half a minute).
-if [ -n "$SCREEN" ]; then say "Stock's files ($STOCK_BUILD):"
+if [ -n "$SCREEN" ]; then say "Stock OS files:"
 else say "checking stock's files (about half a minute)..."; fi
 grep '^P1 ' "$INFO" > "$T/p1"
 while read -r _k _sha _f; do
-	[ -f "$STOCK_P1/$_f" ] || die "stock has no $STOCK_P1/$_f"
+	[ -f "$STOCK_P1/$_f" ] || die "The stock OS is missing $_f."
 	[ -n "$SCREEN" ] && say "[ ] $_f"
 	# How far it has got only for a big file (a small one is done before it'd show).
 	_size=$(size_of "$STOCK_P1/$_f")
@@ -292,11 +287,11 @@ while read -r _k _sha _f; do
 	else
 		sha256sum < "$STOCK_P1/$_f" > "$T/sum" 2>/dev/null
 	fi
-	[ "$(cut -c1-64 "$T/sum")" = "$_sha" ] || die "stock's $_f isn't the file BasedOS $VERSION is made for"
+	[ "$(cut -c1-64 "$T/sum")" = "$_sha" ] || die "The stock OS's $_f isn't the file this BasedOS release expects."
 	if [ -n "$SCREEN" ]; then ui_last "[x] $_f"; fi
 done < "$T/p1"
 rm -f "$T/p1" "$T/sum"
-printf '%s\n' "stock $STOCK_BUILD: its kernel, device trees and SYSTEM are the ones BasedOS $VERSION is made for"
+printf '%s\n' "stock OS version supported by this BasedOS release"
 
 # Power: 30 %, or the charger in.
 PCT="" CHG=""
@@ -318,16 +313,8 @@ REC_MIB=$(( BK_MIB + 512 ))
 [ -z "$SCREEN" ] && {
 say ""
 say "${C_B}BasedOS $VERSION setup for the GKD 350H Ultra${C_0}$(case "$RELEASE_TAG" in @*) ;; *) echo " ${C_DIM}(release $RELEASE_TAG)${C_0}" ;; esac)"
-say ""
-say "${C_B}Before you start:${C_0}"
-say "  - Stock ROCKNIX $(echo "$STOCK_BUILD" | sed 's/^rocknix-//'): this device has it."
-if [ -n "$CHG" ]; then say "  - Power: the charger is in."
-else say "  - Power: at least 30 % battery, or the charger plugged in (now ${PCT:-?} %)."; fi
-say "  - Wi-Fi: setup downloads BasedOS (about 35 MB)."
-say "  - For a recovery card: an SD card of $(card_gb $REC_MIB) GB or bigger. Everything on it is erased."
-say "  - About 5 to 25 minutes. Don't power off or take the card out while it runs."
 }
-[ -n "$CHG" ] || [ -z "$PCT" ] || [ "$PCT" -ge 30 ] || die "the battery is at $PCT %: charge it, or plug the charger in, then run setup again"
+[ -n "$CHG" ] || [ -z "$PCT" ] || [ "$PCT" -ge 30 ] || die "The battery is at $PCT%. Charge it or plug in the charger, then run setup again."
 
 # What's on the built-in storage now:
 #   installed  BasedOS's boot script is the active one, or BasedOS is disabled (its own saved, for
@@ -359,7 +346,7 @@ BD=/storage/basedos-data
 # /storage, which shows p2 without what's mounted over /storage/roms.
 PORTS=/storage/games-internal/roms/ports
 P2RAW=$T/mnt/p2
-mkdir -p $P2RAW && mount --bind /storage $P2RAW || die "can't look at stock's data partition ($P2RAW)"
+mkdir -p $P2RAW && mount --bind /storage $P2RAW || die "Couldn't read the stock OS's data partition."
 OWN_PORTS=$P2RAW/roms/ports
 # Every place BasedOS has put its Ports entries, and their names: its menu, and the entries before it.
 PORTS_DIRS="$PORTS $OWN_PORTS /storage/.config/modules"
@@ -392,14 +379,14 @@ elif [ -d "$BD" ] || [ -f $SS ] || any_entry; then
 fi
 INSTALLED=""; [ $STATE = installed ] && INSTALLED=1
 [ $STATE = broken ] &&
-	die "$STOCK_P1/boot.scr is BasedOS's, but BasedOS's folder is gone and stock's own boot script isn't kept beside it: the recovery card restores the built-in storage (docs/recovery.md)"
+	die "BasedOS's files are gone and the stock OS's boot script wasn't kept, so setup can't repair or remove it. Use a recovery card to restore the eMMC."
 case $STATE in
 installed)
-	if [ -n "$DISABLED" ]; then NOW="BasedOS is installed, and disabled (stock starts)."
-	elif [ -n "$NOFOLDER" ]; then NOW="BasedOS's boot script is there, but its folder ($B) is gone: Repair puts it back."
+	if [ -n "$DISABLED" ]; then NOW="BasedOS is installed but disabled (the stock OS starts)."
+	elif [ -n "$NOFOLDER" ]; then NOW="BasedOS is partly missing. Repair puts it back."
 	else NOW="BasedOS is installed."; fi ;;
-partial) NOW="An earlier BasedOS install didn't finish (stock starts; $B is left)." ;;
-leftovers) NOW="BasedOS isn't installed, but some of its files are left from before." ;;
+partial) NOW="An earlier install didn't finish (the stock OS still starts). Repair finishes it; Uninstall removes it." ;;
+leftovers) NOW="BasedOS isn't installed, but some of its files are left. Uninstall removes them." ;;
 none) NOW="BasedOS isn't installed." ;;
 esac
 # The choices for what's there: "<target>|<label>|<the screen's shorter label>" lines. On the
@@ -407,13 +394,13 @@ esac
 # the installed BasedOS's own menu (/usr/share/basedos/stock/menu).
 UNINST=""
 case $STATE in
-none) CHOICES="install|Install BasedOS on the built-in storage, next to stock|Install BasedOS" ;;
-leftovers) CHOICES="install|Install BasedOS on the built-in storage, next to stock|Install BasedOS"
-	UNINST="uninstall|Remove what's left of BasedOS|Remove what's left of BasedOS" ;;
-partial) CHOICES="install|Install BasedOS, replacing the unfinished install|Install BasedOS again"
-	UNINST="uninstall|Remove the unfinished install|Remove the unfinished install" ;;
-installed) CHOICES="repair|Repair BasedOS: put BasedOS $VERSION back, keeping its settings|Repair BasedOS"
-	UNINST="uninstall|Uninstall BasedOS: remove it and its settings (stock stays as it is)|Uninstall BasedOS"
+none) CHOICES="install|Install BasedOS on the eMMC|Install BasedOS on the eMMC" ;;
+leftovers) CHOICES="install|Install BasedOS on the eMMC|Install BasedOS on the eMMC"
+	UNINST="uninstall|Uninstall BasedOS|Uninstall BasedOS" ;;
+partial) CHOICES="install|Repair BasedOS|Repair BasedOS"
+	UNINST="uninstall|Uninstall BasedOS|Uninstall BasedOS" ;;
+installed) CHOICES="repair|Repair BasedOS|Repair BasedOS"
+	UNINST="uninstall|Uninstall BasedOS|Uninstall BasedOS"
 	if [ -n "$SCREEN" ] && [ -z "$NOFOLDER" ]; then
 		if [ -n "$DISABLED" ]; then CHOICES="enable|Enable BasedOS|Enable BasedOS
 $CHOICES"
@@ -422,14 +409,14 @@ $CHOICES"; fi
 	fi ;;
 esac
 CHOICES="$CHOICES
-recovery|Make a recovery SD card (it can put the built-in storage back as it is now)|Make a recovery card${UNINST:+
+recovery|Make a recovery card|Make a recovery card${UNINST:+
 $UNINST}"
 if [ -n "$SCREEN" ]; then
-	if [ -n "$CHG" ]; then _pw="charger in"; else _pw="${PCT:-?} % battery"; fi
+	if [ -n "$CHG" ]; then _pw="charger in"; else _pw="${PCT:-?}% battery"; fi
 	_old_ifs=$IFS; IFS='
 '
 	# shellcheck disable=SC2046
-	pick "BasedOS $VERSION setup" "Stock:${TAB}$(echo "$STOCK_BUILD" | sed 's/^rocknix-//')" "Power:${TAB}$_pw" "" "$NOW" "" \
+	pick "BasedOS $VERSION setup" "Stock OS:${TAB}$(echo "$STOCK_BUILD" | sed 's/^rocknix-//')" "Power:${TAB}$_pw" "" "$NOW" "" \
 		- $(echo "$CHOICES" | cut -d'|' -f3) || { IFS=$_old_ifs; quit; }
 	IFS=$_old_ifs
 	_a=$PICKED
@@ -441,10 +428,12 @@ else
 	echo "$CHOICES" | while IFS='|' read -r _t _l _s; do _n=$((_n + 1)); say "  $_n) $_l"; done
 	_max=$(echo "$CHOICES" | wc -l)
 	ask "Choose 1 to $_max:" _a
-	case "$_a" in ''|*[!0-9]*) die "no choice made" ;; esac
-	[ "$_a" -ge 1 ] && [ "$_a" -le "$_max" ] || die "no choice made"
+	case "$_a" in ''|*[!0-9]*) die "No choice made." ;; esac
+	[ "$_a" -ge 1 ] && [ "$_a" -le "$_max" ] || die "No choice made."
 fi
 TARGET=$(echo "$CHOICES" | sed -n "${_a}p" | cut -d'|' -f1)
+# What the choice is called: finishing an unfinished install is the menu's Repair.
+VERB=$TARGET; [ "$TARGET" = install ] && [ $STATE = partial ] && VERB=repair
 # Disable or Enable: the installed BasedOS's own action (this release's copy, beside its screens),
 # with its own screens; setup writes nothing.
 case $TARGET in
@@ -457,34 +446,38 @@ disable|enable)
 esac
 # Uninstalling an enabled BasedOS puts stock's saved boot script back: it must be whole.
 if [ "$TARGET" = uninstall ] && is_basedos_scr $STOCK_P1/boot.scr && ! stock_saved_ok; then
-	die "the kept copy of stock's boot script ($(saved_stock)) is missing or damaged, so stock's can't be put back: the recovery card restores the built-in storage (docs/recovery.md)"
+	die "The saved copy of the stock OS's boot script is missing or damaged, so it can't be put back. Use a recovery card to restore the eMMC."
 fi
 
+# A recovery card first is offered before an install only. Repair and Uninstall don't ask (the
+# menu's own "Make a recovery card" is there for that).
 REC=no
-if [ "$TARGET" != recovery ] && [ -n "$SCREEN" ]; then
-	pick "Make a recovery card first?" "This changes the built-in storage. A recovery card starts on its own and can put the built-in storage back as it is now, without a PC." "" \
-		- "Yes (recommended)" "No" || quit
-	[ "$PICKED" = 1 ] && REC=yes
-elif [ "$TARGET" != recovery ]; then
-	say ""
-	say "This changes the built-in storage. A recovery card first is recommended: it starts on its"
-	say "own and can put the built-in storage back as it is now, without a PC."
-	yes_no "Make a recovery card first?" y && REC=yes
-else
+_does="BasedOS installs to built-in storage. It is recommended to make a recovery card first."
+if [ "$TARGET" = recovery ]; then
 	REC=yes
+elif [ "$VERB" = install ] && [ -n "$SCREEN" ]; then
+	pick "Make a recovery card first?" "$_does" "" - "Yes (recommended)" "No" || quit
+	[ "$PICKED" = 1 ] && REC=yes
+elif [ "$VERB" = install ]; then
+	say "$_does"
+	yes_no "Make a recovery card first?" y && REC=yes
 fi
 
-# card_info: CARD's size (SIZE_MIB, SIZE_GB), CARD_DESC (the card in the slot, in a line), and
-# the problem with it if it won't do. The setup card is named as such (SETUP_CID: its card ID).
+# card_info: CARD's size (SIZE_MIB, SIZE_GB), its partitions (CARD_PARTS), CARD_DESC (both, for
+# the screen) and the problem with it if it won't do. The setup card is named as such (SETUP_CID:
+# its card ID).
 card_info() {
 	SIZE_MIB=$(( $(cat /sys/block/$CARD/size) / 2048 ))
 	SIZE_GB=$(( $(cat /sys/block/$CARD/size) * 512 / 1000000000 ))
 	_n=$(ls -d /sys/block/$CARD/${CARD}p* 2>/dev/null | wc -l)
 	_l=$(blkid -s LABEL -o value /dev/${CARD}p* 2>/dev/null | tr '\n' ',' | sed 's/,$//; s/,/, /g')
-	if [ -n "${SETUP_CID:-}" ] && [ "$(cat /sys/block/$CARD/device/cid 2>/dev/null)" = "$SETUP_CID" ]; then
-		CARD_DESC="In the slot: ${C_B}the setup card${C_0} ($SIZE_GB GB)."
-	elif [ "$_n" -eq 0 ]; then CARD_DESC="In the slot: ${C_B}$SIZE_GB GB SD card${C_0}, empty."
-	else CARD_DESC="In the slot: ${C_B}$SIZE_GB GB SD card${C_0}${_l:+ ($_l)}."; fi
+	if [ "$_n" -eq 0 ]; then CARD_PARTS="none"
+	elif [ -n "$_l" ]; then CARD_PARTS=$_l
+	else CARD_PARTS="$_n, unnamed"; fi
+	_which=""
+	[ -n "${SETUP_CID:-}" ] && [ "$(cat /sys/block/$CARD/device/cid 2>/dev/null)" = "$SETUP_CID" ] && _which=" (the setup card)"
+	CARD_DESC="SD Card Inserted: ${SIZE_GB}GB$_which
+Existing partitions found: $CARD_PARTS"
 	problem=""
 	[ "$(cat /sys/block/$CARD/device/type 2>/dev/null)" != SD ] && problem="it isn't an SD card"
 	[ -z "$problem" ] && [ "$SIZE_MIB" -lt "$REC_MIB" ] && problem="it's too small"
@@ -517,18 +510,21 @@ if [ "$REC" = yes ] && [ -n "$SCREEN" ]; then
 	while :; do
 		[ -n "$_busy" ] && [ "$(disk_of $SDC)" = "$_sd" ] && release_setup
 		if [ -n "$_busy" ]; then
-			_free="Something is still using the setup card: leave it in for now. You can also make it the recovery card."
+			_free="The setup card is still in use. Leave it in, or use it as the recovery card."
 		else
-			_free="You can swap the setup card for another card now, or make the setup card itself the recovery card."
+			_free="You can swap the setup card for another SD card now, or use the setup card itself."
 		fi
 		CARD=$(disk_of $SDC)
-		if [ -z "$CARD" ]; then _c="The slot is empty." _st="B: back to stock"
+		if [ -z "$CARD" ]; then _c="No SD card inserted." _st="B: back to the stock OS"
 		else
 			card_info
-			if [ -n "$problem" ]; then _c="$CARD_DESC It won't do: $problem." _st="B: back to stock"
-			else _c=$CARD_DESC _st="A: use this card    B: back to stock"; fi
+			if [ -n "$problem" ]; then
+				_c="$CARD_DESC
+!This card can't be used: $problem."
+				_st="B: back to the stock OS"
+			else _c=$CARD_DESC _st="A: use this card    B: back to the stock OS"; fi
 		fi
-		screen "$_st" "!Recovery card" "Put in an SD card of $REC_GB GB or bigger. Everything on it is erased." \
+		screen "$_st" "!Recovery card" "The recovery card needs an SD card of $REC_GB GB or bigger. Everything on it is erased." \
 			"" "$_free" "" "$_c"
 		case "$(key 1)" in
 		"$UI_A") [ -n "$CARD" ] && [ -z "$problem" ] && break ;;
@@ -550,69 +546,73 @@ elif [ "$REC" = yes ]; then
 		fi
 		card_info
 		say ""
-		say "$CARD_DESC"
+		say "SD Card Inserted: ${SIZE_GB}GB"
+		say "Existing partitions found: $CARD_PARTS"
 		[ -z "$problem" ] && break
-		warn "It won't do: $problem (it needs $REC_GB GB or bigger)."
+		if [ "$problem" = "it's too small" ]; then warn "This card can't be used: $problem (it needs $REC_GB GB or bigger)."
+		else warn "This card can't be used: $problem."; fi
 		say "Take it out and insert another (Ctrl-C to stop)."
 		while [ -n "$(disk_of $SDC)" ]; do sleep 1; done
 	done
 fi
 
 # The summary and the confirmations.
-step "About to"
-n=0
+step "Confirm"
+say ""
+# sum: a line of the summary, said, and kept for the screen's confirm (SUM, a line each; "!" first
+# for a warning). then_: what happens to the eMMC, after the recovery card if there is one.
+SUM=""
+sum() { say "$1"; SUM="$SUM$1
+"; }
+sum_warn() { warn "$1"; SUM="$SUM!$1
+"; }
+then_() { if [ "$REC" = yes ]; then sum "Next, $1"; else sum "$(printf '%s' "$1" | cut -c1 | tr a-z A-Z)$(printf '%s' "$1" | cut -c2-)"; fi; }
 if [ "$REC" = yes ]; then
-	item "Erase the $SIZE_GB GB card."
-	item "Back up the built-in storage onto it (up to $(gb $BK_MIB) GB)."
-	item "Make it a recovery card."
-	[ -n "$INSTALLED" ] && say "     ${C_DIM}(BasedOS is on the built-in storage now: the card would restore it as it is, with BasedOS.)${C_0}"
+	sum "The SD card will be erased and a backup of the eMMC written to the card."
+	[ -n "$INSTALLED" ] && sum "BasedOS is on the eMMC now, so the card would restore it with BasedOS."
+	[ "$TARGET" != recovery ] && sum ""
 fi
 case $TARGET in
 install)
-	item "Install BasedOS $VERSION on the built-in storage, next to stock."
-	[ $STATE = partial ] && say "     ${C_DIM}(An earlier install didn't finish: its folder, $B, is replaced.)${C_0}"
-	[ $STATE = leftovers ] && say "     ${C_DIM}(BasedOS's settings left from before are kept.)${C_0}" ;;
+	if [ $STATE = partial ]; then then_ "the unfinished install will be replaced with BasedOS $VERSION. This modifies the device's built-in storage."
+	else then_ "BasedOS will be installed to the eMMC. This modifies the device's built-in storage."; fi
+	[ $STATE = leftovers ] && sum "BasedOS's settings left from before are kept." ;;
 repair)
-	item "Put BasedOS $VERSION's system, initrd and boot script back. Its settings stay."
-	[ -n "$DISABLED" ] && say "     ${C_DIM}(It stays disabled: Ports > BasedOS > Enable BasedOS in stock starts it.)${C_0}"
+	then_ "BasedOS $VERSION will be put back on the eMMC, keeping its settings. This modifies the device's built-in storage."
+	[ -n "$DISABLED" ] && sum "It stays disabled. To turn it on, use Ports > BasedOS > Enable BasedOS in the stock OS."
 	if [ -z "$DISABLED" ] && ! stock_saved_ok; then
-		warn "The kept copy of stock's boot script is missing or damaged: Repair can't bring it back, so Disable and Uninstall won't work. The recovery card restores the built-in storage."
+		sum_warn "The saved copy of the stock OS's boot script is missing or damaged. Repair can't fix that, so Disable and Uninstall won't work afterwards. A recovery card can restore the eMMC."
 	fi ;;
 uninstall)
-	if [ $STATE = installed ]; then item "Uninstall BasedOS: stock's boot script back, BasedOS's files and settings removed."
-	else item "Remove what's left of BasedOS: its folder, settings and Ports entries."; fi ;;
+	if [ $STATE = installed ]; then then_ "BasedOS will be removed from the eMMC, and the stock OS's boot script put back. This modifies the device's built-in storage."
+	else then_ "what's left of BasedOS will be removed from the eMMC. This modifies the device's built-in storage."; fi ;;
 esac
-[ "$TARGET" != recovery ] && [ "$REC" = yes ] && say "     ${C_DIM}(Only after the recovery card is made and checked.)${C_0}"
 say ""
 if [ -n "$SCREEN" ]; then
-	# The screen has room for about a dozen lines: the same, shorter (the warning stays whole).
-	_s1="" _s2="" _s3=""
-	[ "$REC" = yes ] && _s1="Make the $SIZE_GB GB card a recovery card (it's erased)."
-	case $TARGET in
-	install) _s2="Install BasedOS $VERSION next to stock." ;;
-	repair)
-		_s2="Repair BasedOS $VERSION (its settings stay$([ -n "$DISABLED" ] && echo ", and it stays disabled"))."
-		[ -z "$DISABLED" ] && ! stock_saved_ok && _s3="!Stock's kept boot script is missing or damaged: Disable and Uninstall won't work." ;;
-	uninstall)
-		if [ $STATE = installed ]; then _s2="Uninstall BasedOS, its settings and its Ports entry."
-		else _s2="Remove what's left of BasedOS."; fi ;;
-	esac
-	_n=0 _sum=""
-	for _l in "$_s1" "$_s2"; do [ -n "$_l" ] && { _n=$((_n + 1)); _sum="$_sum$_n. $_l
-"; }; done
-	_old_ifs=$IFS; IFS='
-'
-	# shellcheck disable=SC2086
-	confirm "About to:" $_sum $_s3 "" "It takes 5 to 25 minutes. Don't power off or take the card out." || { IFS=$_old_ifs; quit; }
-	IFS=$_old_ifs
+	# The same summary and risk lines as the terminal, a line each (empty ones kept: a gap).
+	[ "$TARGET" != recovery ] && SUM="$SUM
+If something goes wrong, the device may not start until it's restored from a backup.
+BasedOS is not responsible for any issues that arise.
+"
+	confirm_sum() {
+		_sum=$(printf '%s' "$SUM")   # without the last line's newline: no extra gap
+		set --
+		while IFS= read -r _l; do set -- "$@" "$_l"; done <<EOF
+$_sum
+EOF
+		confirm "Confirm" "$@"
+	}
+	confirm_sum || quit
 fi
-[ -n "$CARD" ] && [ -z "$SCREEN" ] && confirm_word ERASE "erase this $SIZE_GB GB card"
+# ERASE only when the card is all there is to confirm; before Install, Repair or Uninstall, the
+# summary says the card is erased and their own word confirms it.
+[ -n "$CARD" ] && [ -z "$SCREEN" ] && [ "$TARGET" = recovery ] && confirm_word ERASE "erase this $SIZE_GB GB card"
 if [ "$TARGET" != recovery ] && [ -z "$SCREEN" ]; then
+	say "If something goes wrong, the device may not start until it's restored from a backup."
+	say "BasedOS is not responsible for any issues that arise."
 	say ""
-	say "This modifies the device's built-in storage. If something goes wrong, the device may not start"
-	say "until it's restored$([ "$REC" = yes ] && echo " with the recovery card" || echo " from a backup (docs/recovery.md)")."
-	_w=$(echo "$TARGET" | tr a-z A-Z)
-	confirm_word "$_w" "confirm that you understand this, know the risks, and have a backup"
+	_w=$(echo "$VERB" | tr a-z A-Z)
+	confirm_word "$_w" "confirm that you understand this and know the risks"
 fi
 
 # ---------------------------------------------------------------------------------------------
@@ -621,26 +621,40 @@ PHASE2=1
 [ -n "$SCREEN" ] && UI_STATUS="Don't power off or take the card out."
 
 # The rest of the release, now (Uninstall alone needs none of it).
-[ "$REC" = yes ] || [ "$TARGET" = install ] || [ "$TARGET" = repair ] && step "Getting BasedOS $VERSION"
+if [ "$HERE" = "$DL" ]; then _get=Downloading _got="Download checked."; else _get=Checking _got="Files checked."; fi
+[ "$REC" = yes ] || [ "$TARGET" = install ] || [ "$TARGET" = repair ] && step "$_get BasedOS $VERSION"
 if [ "$REC" = yes ]; then
 	for f in recovery-initrd.uimg recovery.scr rk3576_usb_loader_ddr1.13_usbplug1.04.bin LICENSE.rkbin.txt; do release_file $f; done
 fi
 if [ "$TARGET" = install ] || [ "$TARGET" = repair ]; then
 	for f in rootfs.squashfs initrd.uimg boot.scr; do release_file $f; done
 	mkdir -p "$T/mnt/rootfs"
-	mount -t squashfs -o ro,loop "$HERE/rootfs.squashfs" "$T/mnt/rootfs" || die "$HERE/rootfs.squashfs does not mount"
+	mount -t squashfs -o ro,loop "$HERE/rootfs.squashfs" "$T/mnt/rootfs" || die "BasedOS's system file won't open, so it may be damaged."
 	[ "$(cat "$T/mnt/rootfs/usr/share/basedos/needs-stock" 2>/dev/null)" = "$STOCK_ID" ] ||
-		die "rootfs.squashfs isn't made for this stock build"
+		die "This BasedOS release isn't made for this stock OS version."
 	umount "$T/mnt/rootfs"
 fi
-[ "$REC" = yes ] || [ "$TARGET" = install ] || [ "$TARGET" = repair ] && ok "checked against $CHECKED_BY"
+[ "$REC" = yes ] || [ "$TARGET" = install ] || [ "$TARGET" = repair ] && say "$_got"
+
+# What to do after Install or Repair, recovery card or not. The setup card's screen without a
+# recovery card offers "Restart now" itself, so it says that instead.
+BOOT_NEXT="Power off the stock OS and remove the recovery SD card, if applicable.
+
+Power on again to boot BasedOS."
+if [ -n "$SCREEN" ] && [ "$REC" = yes ]; then
+	BOOT_NEXT="Press A to power off, then remove the recovery SD card.
+
+Power on again to boot BasedOS."
+elif [ -n "$SCREEN" ]; then
+	BOOT_NEXT="Restart to boot BasedOS."
+fi
 
 # put <src> <dst>: written as <dst>.new, synced, re-read (not from the page cache) and compared,
 # then renamed.
 put() {
 	cp "$1" "$2.new" && sync && echo 3 > /proc/sys/vm/drop_caches &&
 		[ "$(md5sum < "$1")" = "$(md5sum < "$2.new")" ] && mv "$2.new" "$2" && sync ||
-		{ rm -f "$2.new"; die "couldn't write $2"; }
+		{ rm -f "$2.new"; die "Couldn't write ${2##*/}."; }
 }
 
 # Stock's frontend stops while this runs (the backup reads a quiet eMMC; nothing competes), and
@@ -649,7 +663,7 @@ if systemctl is-active -q essway 2>/dev/null; then systemctl stop essway; ES_STO
 if [ -n "$CARD" ]; then
 	udevadm control --stop-exec-queue && UDEV_HELD=1
 	for m in $(awk -v d="/dev/$CARD" 'index($1, d) == 1 { print $2 }' /proc/mounts | sort -r); do
-		umount "$m" || die "can't unmount $m"
+		umount "$m" || die "Couldn't unmount the SD card."
 	done
 	D=/dev/$CARD
 fi
@@ -667,10 +681,10 @@ regions() {
 	_p2e=$(echo "$_t" | awk '$1 == 2 { sub(/s$/, "", $3); print $3 }')
 	_end=$(( $(cat /sys/block/$EMMC/size) - 1 ))
 	[ -n "$_p1s" ] && [ -n "$_p2e" ] && [ "$(echo "$_t" | awk '$1 ~ /^[0-9]+$/' | wc -l)" -eq 2 ] ||
-		die "the built-in storage doesn't have stock's two partitions"
+		die "The eMMC doesn't have the stock OS's two partitions."
 	[ "$_p2s" -eq $((_p1e + 1)) ] && [ "$_p2e" -eq "$_end" ] && [ "$_p1s" -gt 64 ] &&
 		[ $((_p1s % 8192)) -eq 0 ] && [ $((_p2s % 8192)) -eq 0 ] ||
-		die "the built-in storage's partitions aren't laid out as stock's (p1 $_p1s-$_p1e, p2 $_p2s-$_p2e)"
+		die "The eMMC's partitions aren't laid out like the stock OS's."
 	R_0_START=0 R_0_SECTORS=64
 	R_1_START=64 R_1_SECTORS=$((_p1s - 64))
 	R_2_START=$_p1s R_2_SECTORS=$((_p1e - _p1s + 1))
@@ -688,22 +702,24 @@ regions() {
 # byte. Each region's MD5 is taken while it's read, and the backup is read back and checked against
 # them. Sets BK_NAME and BK_MD5_0..3.
 backup_emmc() {
-	step "Backing up the built-in storage"
+	step "Backing up the eMMC"
 	regions
 	BK_DIR=$1/backup
 	BK_NAME=GKD350HUltra-eMMC-$(date +%Y%m%d-%H%M)
-	mkdir -p "$BK_DIR" || die "can't write $BK_DIR"
+	mkdir -p "$BK_DIR" || die "Couldn't write to the SD card."
 	sync
 	w0=$(awk '{ print $5 }' /sys/block/$EMMC/${EMMC}p2/stat)
 	dd if=/dev/$EMMC of="$BK_DIR/$BK_NAME.0-partition-table.img" bs=512 count=$R_0_SECTORS 2>/dev/null ||
-		die "couldn't read the partition table"
+		die "Couldn't read the eMMC's partition table."
 	dd if=/dev/$EMMC of="$BK_DIR/$BK_NAME.1-bootloader.img" bs=512 skip=$R_1_START count=$R_1_SECTORS 2>/dev/null ||
-		die "couldn't read the bootloader"
+		die "Couldn't read the eMMC's bootloader."
 	BK_MD5_0=$(md5sum < "$BK_DIR/$BK_NAME.0-partition-table.img" | cut -c1-32)
 	BK_MD5_1=$(md5sum < "$BK_DIR/$BK_NAME.1-bootloader.img" | cut -c1-32)
 	for r in 2 3; do
 		eval "_start=\$R_${r}_START _sect=\$R_${r}_SECTORS"
-		_label=p$((r - 1))
+		# _part names the piece files (the recovery card's restore and the check below read them by
+		# it); _label is only what the screen and terminal say.
+		_part=p$((r - 1)) _label="partition $((r - 1))"
 		_bytes=$((_sect * 512)) _piece=$((500 * 4194304))   # 2000 MiB of the eMMC a piece
 		_np=$(( (_bytes + _piece - 1) / _piece ))
 		rm -f "$T/fifo"; mkfifo "$T/fifo"
@@ -712,13 +728,13 @@ backup_emmc() {
 		_i=0
 		while [ $_i -lt $_np ]; do
 			_left=$((_bytes - _i * _piece)); [ $_left -gt $_piece ] && _left=$_piece
-			_what="reading and compressing $_label, part $((_i + 1)) of $_np"
+			_what="Backing up $_label (part $((_i + 1)) of $_np)"
 			say "$_what..."
 			_r0=$(disk_read $EMMC)
 			dd if=/dev/$EMMC bs=4M skip=$((_start / 8192 + _i * 500)) count=500 2>/dev/null | head -c $_left | tee /dev/fd/3 |
-				zstd -3 -T0 -q -c > "$BK_DIR/$BK_NAME.$r-$_label.img.zst.$(printf '%03d' $((_i + 1)))" & _p=$!
+				zstd -3 -T0 -q -c > "$BK_DIR/$BK_NAME.$r-$_part.img.zst.$(printf '%03d' $((_i + 1)))" & _p=$!
 			progress $_p $_left "$_what:" read_since $EMMC $_r0
-			wait $_p || { exec 3>&-; die "the backup didn't complete (is the card full?)"; }
+			wait $_p || { exec 3>&-; die "The backup didn't finish. Is the SD card full?"; }
 			[ -n "$SCREEN" ] && ui_last "$_what: done"
 			_i=$((_i + 1))
 		done
@@ -733,7 +749,7 @@ backup_emmc() {
 	# The read-back: each region whole (its size in bytes) and as it was read (its MD5). The size
 	# matters as much as the MD5: a read error from the eMMC ends that piece's read early without
 	# stopping the pipeline, and the MD5 taken while reading is then of the short stream too.
-	say "checking the backup (reading it back from the card)..."
+	say "Checking the backup..."
 	region_ok() {  # region_ok <n> <file or piece prefix> <raw|zst>
 		eval "_want_md5=\$BK_MD5_$1 _want_bytes=\$((R_$1_SECTORS * 512))"
 		[ ${#_want_md5} -eq 32 ] || return 1
@@ -745,7 +761,7 @@ backup_emmc() {
 			# far it has got.
 			_r0=$(disk_read $CARD)
 			cat "$2".* | zstd -dc -q | tee "$T/count" | md5sum | cut -c1-32 > "$T/got" & _p=$!
-			progress $_p "$(size_of "$2".*)" "checking the backup of p$(($1 - 1)):" read_since $CARD $_r0
+			progress $_p "$(size_of "$2".*)" "Checking the backup of partition $(($1 - 1)):" read_since $CARD $_r0
 			wait $_p
 			_got=$(cat "$T/got"); rm -f "$T/got"
 		fi
@@ -756,36 +772,41 @@ backup_emmc() {
 		region_ok 1 "$BK_DIR/$BK_NAME.1-bootloader.img" raw &&
 		region_ok 2 "$BK_DIR/$BK_NAME.2-p1.img.zst" zst &&
 		region_ok 3 "$BK_DIR/$BK_NAME.3-p2.img.zst" zst ||
-		die "the backup on the card isn't the whole built-in storage as it was read (a read error on the eMMC, or the card)"
+		die "The backup on the SD card doesn't match the eMMC (a read error on the eMMC or the card)."
 	rm -f "$T/count" "$T/count.out"
-	[ "$w0" = "$w1" ] || warn "stock wrote to its data while this copied; the backup is the built-in storage as it was read."
+	[ "$w0" = "$w1" ] || warn "The stock OS wrote some data during the backup. The backup has the eMMC as it was read."
 	sync
-	ok "backup made and checked: $(du -sk "$BK_DIR" | awk '{ printf "%.1f", $1 * 1024 / 1e9 }') GB"
+	say "Backup checked: $(du -sk "$BK_DIR" | awk '{ printf "%.1f", $1 * 1024 / 1e9 }') GB."
 }
 
 # The recovery card: MBR, one FAT32 partition (U-Boot reads FAT, not exFAT), bootable.
 if [ "$REC" = yes ]; then
-	step "Making the recovery card"
+	# The card is erased and formatted first (a few seconds, up to about 10), under a heading of
+	# its own so the screen isn't left on the download's; "Making the recovery card" comes after
+	# the backup, with the rest of the card's files.
+	step "Preparing the SD card"
+	say "Erasing and formatting the card..."
 	# The card held locked (BSD flock on the whole disk) while it's rebuilt: udevd re-reads a
 	# disk's partition table on its own whenever a writer closes it (stock's 60-block.rules
 	# "watch"), which removes and re-adds the partition under us; it leaves a locked disk alone
 	# and holds its events back until the lock goes (systemd's block device locking).
-	exec 4< "$D" && flock -x 4 || die "can't lock the card"
+	exec 4< "$D" && flock -x 4 || die "Couldn't lock the SD card."
 	CARD_LOCKED=1
 	dd if=/dev/zero of="$D" bs=1M count=8 conv=fsync 2>/dev/null
-	parted -s "$D" mklabel msdos mkpart primary fat32 1MiB 100% set 1 boot on || die "parted failed"
+	parted -s "$D" mklabel msdos mkpart primary fat32 1MiB 100% set 1 boot on || die "Couldn't partition the SD card."
 	partprobe "$D" 2>/dev/null
 	_i=0; while [ ! -b ${D}p1 ] && [ $_i -lt 20 ]; do sleep 0.5; _i=$((_i + 1)); done
-	[ -b ${D}p1 ] || die "the new partition didn't appear"
-	mkfs.vfat -F 32 -n RECOVERY ${D}p1 >/dev/null || die "mkfs.vfat failed"
+	[ -b ${D}p1 ] || die "The SD card's new partition didn't appear."
+	mkfs.vfat -F 32 -n RECOVERY ${D}p1 >/dev/null || die "Couldn't format the SD card."
 	mkdir -p "$T/mnt/card"
-	mount -t vfat ${D}p1 "$T/mnt/card" || die "the new partition doesn't mount"
+	mount -t vfat ${D}p1 "$T/mnt/card" || die "The SD card's new partition won't mount."
 	C=$T/mnt/card
 	backup_emmc "$C"
+	step "Making the recovery card"
 	mkdir -p "$C/recovery"
 	# This device's own stock kernel and device trees (the recovery system runs on them).
 	for f in Image rk3576-gkd-atom.dtb rk3576-gkd-atom-hdmi.dtb rk3576-gkd-atom-usbdp.dtb; do
-		[ -f "$STOCK_P1/$f" ] || die "stock has no $STOCK_P1/$f"
+		[ -f "$STOCK_P1/$f" ] || die "The stock OS is missing $f."
 		put "$STOCK_P1/$f" "$C/recovery/$f"
 	done
 	put "$HERE/recovery-initrd.uimg" "$C/recovery/initrd.uimg"
@@ -863,9 +884,9 @@ EOF
 	# Its boot script last: until it's there, the card doesn't boot.
 	put "$HERE/recovery.scr" "$C/boot.scr"
 	sync
-	umount "$C" || die "can't unmount the recovery card"
+	umount "$C" || die "Couldn't unmount the recovery card."
 	exec 4<&-; CARD_LOCKED=""
-	ok "recovery card ready"
+	say "Recovery card ready."
 fi
 
 # seed_data <BasedOS's data folder>: stock's SSH host keys, for BasedOS's own SSH (its Wi-Fi reads
@@ -897,12 +918,12 @@ entries() {
 		for e in BasedOS.sh; do
 			for _d in $PORTS $OWN_PORTS; do
 				cp "$T/mnt/rootfs/usr/share/basedos/stock/$e" "$_d/" && chmod 755 "$_d/$e" ||
-					warn "couldn't put '${e%.sh}' in $_d (BasedOS's maintenance menu has it too)"
+					warn "Couldn't add '${e%.sh}' to the stock OS's Ports. It's also in BasedOS's maintenance menu."
 			done
 		done
 		umount "$T/mnt/rootfs"
 	else
-		warn "couldn't put BasedOS's entries in stock's Ports (BasedOS's maintenance menu has them too)"
+		warn "Couldn't add BasedOS to the stock OS's Ports. It's also in BasedOS's maintenance menu."
 	fi
 }
 # Developer leftovers in BasedOS's folder: the two-slot layout's second slot and pointer, a
@@ -915,17 +936,17 @@ dev_leftovers() {
 
 case $TARGET in
 install)
-	step "Installing BasedOS on the built-in storage"
+	step "Installing BasedOS"
 	# Checked again here (phase 1 did): stock's boot script must be stock's before it's saved.
-	is_basedos_scr $STOCK_P1/boot.scr && die "$STOCK_P1/boot.scr is BasedOS's already: nothing was written"
+	is_basedos_scr $STOCK_P1/boot.scr && die "BasedOS's boot script is already in place. The eMMC wasn't changed."
 	# It becomes the copy Disable and Uninstall put back: a whole script, or nothing is written.
-	scr_ok $STOCK_P1/boot.scr || die "$STOCK_P1/boot.scr isn't a whole U-Boot script: nothing was written"
-	mount -o remount,rw $STOCK_P1 || die "can't write $STOCK_P1"
+	scr_ok $STOCK_P1/boot.scr || die "The stock OS's boot script is damaged. The eMMC wasn't changed."
+	mount -o remount,rw $STOCK_P1 || die "Couldn't write to the eMMC."
 	P1_RW=1
 	# An earlier install that didn't finish: stock's boot script is still stock's, so nothing boots
 	# its folder; it's replaced.
-	if [ $STATE = partial ]; then rm -rf "$B" || die "can't remove the unfinished install's $B"; fi
-	mkdir -p "$B" || die "can't make $B"
+	if [ $STATE = partial ]; then rm -rf "$B" || die "Couldn't remove the unfinished install."; fi
+	mkdir -p "$B" || die "Couldn't make BasedOS's folder on the eMMC."
 	put $STOCK_P1/boot.scr $SS
 	put "$HERE/rootfs.squashfs" "$B/rootfs.squashfs"
 	put "$HERE/initrd.uimg" "$B/initrd.uimg"
@@ -940,17 +961,19 @@ install)
 	# from stock too.
 	entries
 	sync
-	ok "installed"
+	say "Installed."
 	if [ "$REC" = yes ]; then
-		RESULT="BasedOS $VERSION is installed next to stock. Power off, take the recovery card out (keep it safe: with it in, the device starts the restore screen), and power on to start BasedOS."
+		[ $STATE = partial ] && RESULT="BasedOS $VERSION is repaired." || RESULT="BasedOS $VERSION is installed."
+		NEXT=$BOOT_NEXT
 	else
-		RESULT="BasedOS $VERSION is installed next to stock. Restart to start it."
+		[ $STATE = partial ] && RESULT="BasedOS $VERSION is repaired." || RESULT="BasedOS $VERSION is installed."
+		NEXT=$BOOT_NEXT
 	fi ;;
 repair)
 	step "Repairing BasedOS"
-	mount -o remount,rw $STOCK_P1 || die "can't write $STOCK_P1"
+	mount -o remount,rw $STOCK_P1 || die "Couldn't write to the eMMC."
 	P1_RW=1
-	mkdir -p "$B" || die "can't make $B"
+	mkdir -p "$B" || die "Couldn't make BasedOS's folder on the eMMC."
 	# Stock's boot script's copy beside its place, where this release's boot script looks for it:
 	# moved from BasedOS's folder (older installs), or, disabled (stock's is the active one), saved
 	# again if it's gone.
@@ -971,26 +994,32 @@ repair)
 	clear_flags
 	entries
 	sync
-	ok "repaired"
+	say "Repaired."
 	if [ -n "$DISABLED" ]; then
-		RESULT="BasedOS $VERSION is back in place, and still disabled: Ports > BasedOS > Enable BasedOS starts it."
+		RESULT="BasedOS $VERSION is repaired, and still disabled."
+		NEXT="To turn it on, use Ports > BasedOS > Enable BasedOS in the stock OS."
+		[ "$REC" = yes ] && NEXT="Power off the stock OS and remove the recovery SD card.
+
+$NEXT"
 	elif [ "$REC" = yes ]; then
-		RESULT="BasedOS $VERSION is repaired. Power off, take the recovery card out (keep it safe), and power on to start BasedOS."
+		RESULT="BasedOS $VERSION is repaired."
+		NEXT=$BOOT_NEXT
 	else
-		RESULT="BasedOS $VERSION is repaired. Restart to start it."
+		RESULT="BasedOS $VERSION is repaired."
+		NEXT=$BOOT_NEXT
 	fi ;;
 uninstall)
-	step "Removing BasedOS"
-	mount -o remount,rw $STOCK_P1 || die "can't write $STOCK_P1"
+	step "Uninstalling BasedOS"
+	mount -o remount,rw $STOCK_P1 || die "Couldn't write to the eMMC."
 	P1_RW=1
 	# Stock's boot script first, if BasedOS's is the active one (checked in phase 1).
 	if is_basedos_scr $STOCK_P1/boot.scr; then put "$(saved_stock)" $STOCK_P1/boot.scr; fi
 	# Then BasedOS's files: nothing boots them any more.
-	rm -rf "$B" || die "can't remove $B"
+	rm -rf "$B" || die "Couldn't remove BasedOS's folder."
 	# Stock's boot script is in its place: its copy goes, if it's that same file.
 	if [ -f $SS ]; then
 		if [ "$(md5sum < $SS)" = "$(md5sum < $STOCK_P1/boot.scr)" ]; then rm -f $SS
-		else warn "kept $SS: it isn't the boot script in place, so it may be stock's only copy"; fi
+		else warn "Kept the saved copy of the stock OS's boot script, because it doesn't match the one in place."; fi
 	fi
 	is_basedos_scr $STOCK_P1/boot.scr.prev 2>/dev/null && rm -f $STOCK_P1/boot.scr.prev
 	sync
@@ -1003,14 +1032,17 @@ uninstall)
 		IFS=$_IFS
 	done
 	sync
-	ok "removed"
+	say "Uninstalled."
 	if [ "$REC" = yes ]; then
-		RESULT="BasedOS is uninstalled; stock is as it was. Power off and take the recovery card out (keep it safe). To install BasedOS again: a setup card's Ports > BasedOS > Install BasedOS."
+		RESULT="BasedOS is uninstalled. The stock OS is as it was."
+		NEXT="Power off, take out the recovery card and keep it somewhere safe. To install BasedOS again, run setup."
 	else
-		RESULT="BasedOS is uninstalled; stock is as it was. To install it again: a setup card's Ports > BasedOS > Install BasedOS."
+		RESULT="BasedOS is uninstalled. The stock OS is as it was."
+		NEXT="To install BasedOS again, run setup."
 	fi ;;
 recovery)
-	RESULT="The recovery card is ready. Power off and take it out; keep it safe. To restore the built-in storage: power off, put the card in, power on, and follow the screen." ;;
+	RESULT="The recovery card is ready."
+	NEXT="Power off, take it out and keep it somewhere safe. To restore, power on with it in and follow the screen." ;;
 esac
 
 # The card stays out of stock's automounter until the next power-on: released now, it would mount
@@ -1021,18 +1053,20 @@ cleanup
 grep -q " $T/" /proc/mounts || rm -rf "$T"
 step "Done"
 say "${C_GRN}$RESULT${C_0}"
+say ""
+say "$NEXT"
 if [ -n "$SCREEN" ]; then
 	# The recovery card is in (and stock's automounter held off it): power off. A BasedOS to
 	# start: restart, or stay on stock.
 	if [ "$REC" = yes ]; then
-		message "A: power off" "!Done" "$RESULT"
+		message "A: power off" "!Done" "$RESULT" "" "$NEXT"
 		unlisten
 		poweroff
 	elif { [ "$TARGET" = install ] || [ "$TARGET" = repair ]; } && [ -z "$DISABLED" ]; then
-		if pick "Done" "$RESULT" "" - "Restart now" "Back to stock" && [ "$PICKED" = 1 ]; then reboot; fi
+		if pick "Done" "$RESULT" "" "$NEXT" "" - "Restart now" "Back to the stock OS" && [ "$PICKED" = 1 ]; then reboot; fi
 		screen_off
 	else
-		message "A: back to stock" "!Done" "$RESULT"
+		message "A: back to the stock OS" "!Done" "$RESULT" "" "$NEXT"
 		screen_off
 	fi
 fi

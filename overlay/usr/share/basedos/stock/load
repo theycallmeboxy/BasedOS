@@ -14,7 +14,7 @@ ui_lines=()
 # show: the heading and the last 7 lines (a negative offset past the start would give none).
 show() {
 	_from=$(( ${#ui_lines[@]} > 7 ? ${#ui_lines[@]} - 7 : 0 ))
-	screen "" "!Getting the setup files" "From the SD card into memory, checked:" "${ui_lines[@]:_from}"
+	screen "" "!Copying the setup files" "From the SD card into memory:" "${ui_lines[@]:_from}"
 }
 add() { ui_lines+=("$1"); show; }
 last() { ui_lines[${#ui_lines[@]}-1]=$1; show; }
@@ -23,11 +23,11 @@ fail() {
 	echo "load: ${2:-$1}" >&2
 	umount $M 2>/dev/null; rmdir $M 2>/dev/null
 	rm -rf $REL $CHECKED
-	message "A: back to stock" "!Setup" "$1" "" "Nothing was changed."
+	message "A: back to the stock OS" "!Setup stopped" "$1" "" "Nothing was changed."
 	screen_off
 	exit 1
 }
-DAMAGED="The setup files on the SD card are damaged or incomplete: unpack the setup card zip onto it again."
+DAMAGED="The setup files on the SD card are damaged or incomplete. Unzip the setup card zip onto it again."
 size_of() { ls -lnL "$1" 2>/dev/null | awk '{ print $5 + 0 }'; }
 fd_pos() { awk '$1 == "pos:" { print $2 }' /proc/$1/fdinfo/$2 2>/dev/null; }
 # watch <pid> <line> <total> <counter...>: while <pid> runs, the last line is <line> and how far it
@@ -39,7 +39,7 @@ watch() {
 		_wd=$("$@")
 		_wc=$(( ${_wd:-0} * 100 / (_wt > 0 ? _wt : 1) ))
 		[ $_wc -gt 99 ] && _wc=99
-		[ "$_wc" = "$_ww" ] || { last "$_wl $_wc %"; _ww=$_wc; }
+		[ "$_wc" = "$_ww" ] || { last "$_wl ${_wc}%"; _ww=$_wc; }
 		sleep 0.25
 	done
 }

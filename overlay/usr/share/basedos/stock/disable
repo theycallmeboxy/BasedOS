@@ -25,7 +25,7 @@ OLD_ENTRIES="Enable BasedOS.sh|Disable BasedOS.sh|Uninstall BasedOS.sh|Return to
 # fail <screen text> [<log text>]
 fail() {
 	echo "Disable BasedOS: ${2:-$1}" >&2
-	message "A: back to stock" "!Disable BasedOS" "$1" "" "Nothing was changed."
+	message "A: back to the stock OS" "!Disable BasedOS" "$1" "" "Nothing was changed."
 	screen_off
 	exit 1
 }
@@ -55,8 +55,8 @@ scr_ok $P1/boot.scr && is_basedos $P1/boot.scr ||
 	fail "BasedOS is already disabled."
 scr_ok $P1/boot.scr.stock && ! is_basedos $P1/boot.scr.stock ||
 	fail "BasedOS's files are damaged." "stock's saved boot script ($P1/boot.scr.stock) isn't there or isn't whole"
-if ! confirm "Disable BasedOS?" "The device boots stock instead of BasedOS." "BasedOS stays installed." \
-	"To start it again: Ports > BasedOS > Enable BasedOS."; then
+if ! confirm "Disable BasedOS?" "The device boots the stock OS instead of BasedOS." "BasedOS stays installed." \
+	"To turn it on again, use Ports > BasedOS > Enable BasedOS."; then
 	screen_off
 	exit 0
 fi
@@ -90,7 +90,7 @@ for d in $PORTS $OWN /storage/.config/modules; do
 done
 sync
 echo "$(date) disable: stock's boot script in place" >> /storage/basedos-data/basedos.log 2>/dev/null
-message "A: back to stock" "!BasedOS is disabled" "The device boots stock from now on." "BasedOS stays installed." "" \
-	"To start it again: Ports > BasedOS > Enable BasedOS."
+message "A: back to the stock OS" "!BasedOS is disabled" "The device boots the stock OS from now on." "BasedOS stays installed." "" \
+	"To turn it on again, use Ports > BasedOS > Enable BasedOS."
 screen_off
 exit 0

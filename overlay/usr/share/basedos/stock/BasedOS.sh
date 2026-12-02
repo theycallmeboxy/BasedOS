@@ -41,7 +41,7 @@ if [ -n "$src" ]; then
 	# at once: a damaged layer mostly fails to mount or read, and nothing is written until the
 	# release in memory has checked out (load) and setup has been confirmed.
 	ui_from "$src/rootfs.squashfs" && [ -f $UI/load ] ||
-		stop "The setup files on the SD card are damaged, or older than this entry: unpack the setup card zip onto it again."
+		stop "The setup files on the SD card are damaged or out of date. Unzip the setup card zip onto it again."
 	set -- /bin/bash $UI/load "$src"
 else
 	# An installed update waits as rootfs.new: its menu first.
@@ -49,7 +49,7 @@ else
 		[ -f $s ] && ui_from $s && break
 		rm -rf $UI
 	done
-	[ -f $UI/menu ] || stop "BasedOS's files are missing or damaged: run BasedOS's setup to repair it. Nothing was changed."
+	[ -f $UI/menu ] || stop "BasedOS's files are missing or damaged. Run setup to repair it. Nothing was changed."
 	set -- /bin/bash $UI/menu
 fi
 rmdir $M 2>/dev/null

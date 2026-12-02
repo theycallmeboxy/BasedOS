@@ -14,7 +14,7 @@ LOG=/storage/basedos-uninstall.log
 # fail <screen text> [<log text>]
 fail() {
 	echo "$(date) uninstall: ${2:-$1}" >> $LOG
-	message "A: back to stock" "!Uninstall BasedOS" "$1" "" "BasedOS is still installed."
+	message "A: back to the stock OS" "!Uninstall BasedOS" "$1" "" "BasedOS is still installed."
 	screen_off
 	exit 1
 }
@@ -30,8 +30,8 @@ scr_ok() {
 is_basedos() { dd if="$1" bs=64 skip=1 2>/dev/null | grep -q "rdinit=/basedos/init"; }
 
 screen_on
-if ! confirm "Uninstall BasedOS?" "Removes BasedOS and its settings." "Stock and your SD card aren't touched." \
-	"Its Ports entry goes too: to install it" "again, use a setup card." "" "This can't be undone."; then
+if ! confirm "Uninstall BasedOS?" "Removes BasedOS and its settings." "The stock OS and your SD card aren't touched." \
+	"Its Ports entry goes too. To install BasedOS again, use a setup card." "" "This can't be undone."; then
 	screen_off
 	exit 0
 fi
@@ -74,7 +74,7 @@ done
 [ -n "$r" ] && umount $r; rmdir /tmp/basedos-uninstall-p2 2>/dev/null
 sync
 echo "$(date) uninstall: done" >> $LOG
-message "A: back to stock" "!BasedOS is uninstalled" "Stock is as it was before BasedOS." "" \
-	"To install it again, use a setup card:" "Ports > BasedOS > Install BasedOS."
+message "A: back to the stock OS" "!BasedOS is uninstalled" "The stock OS is as it was before BasedOS." "" \
+	"To install it again, use a setup card: Ports > BasedOS > Install BasedOS on the eMMC."
 screen_off
 exit 0

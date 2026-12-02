@@ -19,15 +19,15 @@ for _p in /sys/class/power_supply/*; do
 	*) [ "$(cat $_p/online 2>/dev/null)" = 1 ] && CHG=1 ;;
 	esac
 done
-if [ -n "$CHG" ]; then PW="charger in"; else PW="${PCT:-?} % battery"; fi
+if [ -n "$CHG" ]; then PW="charger in"; else PW="${PCT:-?}% battery"; fi
 if dd if=$P1/boot.scr bs=64 skip=1 2>/dev/null | grep -q "rdinit=/basedos/init"; then
 	NOW="BasedOS is installed." TOGGLE=disable LABEL="Disable BasedOS"
 else
-	NOW="BasedOS is installed, and disabled (stock starts)." TOGGLE=enable LABEL="Enable BasedOS"
+	NOW="BasedOS is installed but disabled (the stock OS starts)." TOGGLE=enable LABEL="Enable BasedOS"
 fi
 
 screen_on
-if ! pick "BasedOS $VERSION" "Stock:${TAB}$STOCK" "Power:${TAB}$PW" "" "$NOW" "" - "$LABEL" "Uninstall BasedOS"; then
+if ! pick "BasedOS $VERSION" "Stock OS:${TAB}$STOCK" "Power:${TAB}$PW" "" "$NOW" "" - "$LABEL" "Uninstall BasedOS"; then
 	screen_off
 	exit 0
 fi

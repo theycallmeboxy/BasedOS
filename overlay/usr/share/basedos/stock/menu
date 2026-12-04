@@ -23,7 +23,7 @@ if [ -n "$CHG" ]; then PW="charger in"; else PW="${PCT:-?}% battery"; fi
 if dd if=$P1/boot.scr bs=64 skip=1 2>/dev/null | grep -q "rdinit=/basedos/init"; then
 	NOW="BasedOS is installed." TOGGLE=disable LABEL="Disable BasedOS"
 else
-	NOW="BasedOS is installed but disabled (the stock OS starts)." TOGGLE=enable LABEL="Enable BasedOS"
+	NOW="BasedOS is installed but disabled. The stock OS will boot until it is enabled." TOGGLE=enable LABEL="Enable BasedOS"
 fi
 
 screen_on

@@ -402,7 +402,7 @@ INSTALLED=""; [ $STATE = installed ] && INSTALLED=1
 	die "BasedOS's files are gone and the stock OS's boot script wasn't kept, so setup can't repair or remove it. Use a recovery card to restore the eMMC."
 case $STATE in
 installed)
-	if [ -n "$DISABLED" ]; then NOW="BasedOS is installed but disabled (the stock OS starts)."
+	if [ -n "$DISABLED" ]; then NOW="BasedOS is installed but disabled. The stock OS will boot until it is enabled."
 	elif [ -n "$NOFOLDER" ]; then NOW="BasedOS is partly missing. Repair puts it back."
 	else NOW="BasedOS is installed."; fi ;;
 partial) NOW="An earlier install didn't finish (the stock OS still starts). Repair finishes it; Uninstall removes it." ;;

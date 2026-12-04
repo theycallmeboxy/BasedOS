@@ -79,7 +79,7 @@ if $bb mount -t ext4 -o noatime $P2 /p2 2>/dev/null; then
 					fallback "uninstall: stock's boot script is in place but didn't read back as written; BasedOS's files are kept"
 				fi
 				for d in /p2/games-internal/roms/ports /p2/roms/ports /p2/.config/modules; do
-					$bb rm -f "$d/BasedOS.sh" "$d/Enable BasedOS.sh" "$d/Disable BasedOS.sh" \
+					$bb rm -f "$d/BasedOS Manager.sh" "$d/BasedOS.sh" "$d/Enable BasedOS.sh" "$d/Disable BasedOS.sh" \
 						"$d/Return to BasedOS.sh" "$d/Uninstall BasedOS.sh"
 				done
 				$bb rm -rf /p2/basedos-data

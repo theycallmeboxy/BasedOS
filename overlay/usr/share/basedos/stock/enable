@@ -1,6 +1,6 @@
 #!/bin/bash
-# enable: "Enable BasedOS" in BasedOS's menu on stock (Ports > BasedOS: menu, or a setup card's
-# basedos-setup.sh --screen), while BasedOS is disabled ("Disable BasedOS" in BasedOS's maintenance
+# enable: "Enable BasedOS" in BasedOS's menu on stock (Ports > BasedOS Manager: menu), while
+# BasedOS is disabled ("Disable BasedOS" in BasedOS's maintenance
 # menu or its menu on stock; basedos-boot disable), from BasedOS's system layer, with BasedOS's
 # screens (screen.sh). Puts BasedOS's boot script back and restarts into BasedOS. Runs on stock (bash and BusyBox; no cmp, so it checks with md5sum and
 # od).
@@ -11,8 +11,8 @@
 . "$UI/screen.sh"
 P1=/flash
 SAVED=$P1/basedos/boot.scr.basedos
-# The entries before the menu (BasedOS.sh, which stays).
-OLD_ENTRIES="Enable BasedOS.sh|Disable BasedOS.sh|Uninstall BasedOS.sh|Return to BasedOS.sh"
+# The entries before the menu (BasedOS Manager.sh, which stays).
+OLD_ENTRIES="BasedOS.sh|Enable BasedOS.sh|Disable BasedOS.sh|Uninstall BasedOS.sh|Return to BasedOS.sh"
 # fail <screen text> [<log text>]
 fail() {
 	echo "Enable BasedOS: ${2:-$1}" >&2

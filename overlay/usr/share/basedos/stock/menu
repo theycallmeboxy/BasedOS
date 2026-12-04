@@ -1,5 +1,5 @@
 #!/bin/bash
-# menu: BasedOS's menu on stock (Ports > BasedOS with no setup card in: BasedOS.sh), from BasedOS's
+# menu: BasedOS's menu on stock (Ports > BasedOS Manager: BasedOS Manager.sh), from BasedOS's
 # system layer, with BasedOS's screens (screen.sh): Disable BasedOS or Enable BasedOS, by what boots
 # now, and Uninstall BasedOS, each the script of that name beside this one. A setup card's menu
 # (basedos-setup.sh --screen) has these and setup's own.

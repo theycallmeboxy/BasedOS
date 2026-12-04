@@ -1,6 +1,6 @@
 #!/bin/bash
 # load: a setup card's release into memory, on BasedOS's screens, then setup from it. The setup
-# card's Ports entry (BasedOS.sh) runs it as a service of its own, with UI the screens it took from
+# card's Ports entry (BasedOS Setup.sh) runs it as a service of its own, with UI the screens it took from
 # the card's system layer, and the card's release folder as $1, so the screen is up from the start.
 #
 # Each file the release's SHA256SUMS lists (but the update payload, which setup doesn't use) is

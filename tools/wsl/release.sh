@@ -45,13 +45,12 @@ for f in $FILES; do
 	cp "$OUT/$f" "$R/$f"
 done
 (cd "$R" && sha256sum basedos-setup.sh $FILES > SHA256SUMS)
-# The setup card, for setup with no PC and no network: unpacked onto an SD card, BasedOS's menu in
-# stock's Ports (the same file setup puts on the built-in storage) and the release beside it (all
-# but the update payload, which setup doesn't use). Not in SHA256SUMS: it holds that file itself.
+# The setup card, for setup with no PC and no network: unpacked onto an SD card, BasedOS Setup in
+# stock's Ports and the release beside it (all but the update payload, which setup doesn't use). Not in SHA256SUMS: it holds that file itself.
 CARD_ZIP=basedos-setup-card-$TAG.zip
 S=$OUT/setup-card-$TAG
 rm -rf "$S"; mkdir -p "$S/roms/ports" "$S/basedos-setup"
-git -C "$REPO" show "$TAG:overlay/usr/share/basedos/stock/BasedOS.sh" > "$S/roms/ports/BasedOS.sh"
+git -C "$REPO" show "$TAG:overlay/usr/share/basedos/stock/BasedOS Setup.sh" > "$S/roms/ports/BasedOS Setup.sh"
 for f in basedos-setup.sh SHA256SUMS $FILES; do
 	case "$f" in *.bosupd) continue ;; esac
 	cp "$R/$f" "$S/basedos-setup/$f"

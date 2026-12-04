@@ -122,7 +122,12 @@ confirm() {
 		screen "Tapped: $ui_tap" "!$ui_q" "$@" "" "Tap A, B, X, Y to confirm." "Any other button cancels."
 		case "$ui_i:$(key 10)" in
 		0:$UI_A|1:$UI_B|2:$UI_X) ui_i=$((ui_i + 1)) ;;
-		3:$UI_Y) unlisten; return 0 ;;
+		3:$UI_Y)
+			unlisten
+			# The whole sequence on screen for a second, so the last tap is seen to count.
+			screen "Tapped: A B X Y" "!$ui_q" "$@" "" "!Confirmed."
+			sleep 1
+			return 0 ;;
 		*) unlisten; return 1 ;;
 		esac
 	done

@@ -3,7 +3,7 @@
 #
 #   build.sh <repo> <work dir> <busybox.static> <out dir>
 #
-#   <out>/recovery-initrd.uimg   /recovery/init (tools/recovery/init), BusyBox, a static zstd
+#   <out>/recovery-initrd.uimg   /recovery/init and check (tools/recovery/), BusyBox, a static zstd
 #                                decompressor, the boot screen and keys, and their licences
 #   <out>/recovery.scr           the card's boot.scr (tools/recovery/boot.cmd)
 #
@@ -29,6 +29,7 @@ fi
 D=$W/recovery-initrd
 rm -rf "$D"; mkdir -p "$D/licenses"
 cp "$REPO/tools/recovery/init" "$D/init"
+cp "$REPO/tools/recovery/check" "$D/check"
 cp "$BB" "$D/busybox"
 cp "$ZS/programs/zstd-decompress" "$D/zstd"
 aarch64-linux-gnu-strip "$D/zstd"

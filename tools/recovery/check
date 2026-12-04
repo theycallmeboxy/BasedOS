@@ -1,0 +1,31 @@
+#!/recovery/busybox sh
+# The recovery card's backup check (tools/recovery/init runs it with setsid, in a session of its
+# own, so B or power can stop every part of it at once). Reads only: the card is mounted read-only.
+# Each region a restore writes must be whole (its size in bytes) and as it was made (its MD5): a
+# short region would be written short, the rest of the storage left as it is.
+#
+#   check <backup dir> <backup name>   with R0_, R2_, R3_ SECTORS and MD5 in the environment
+#
+# Prints "ok" or "bad" when it's done; stopped part-way, it prints nothing.
+export PATH=/recovery/bin:/recovery
+set -o pipefail
+BK=$1 NAME=$2
+echo $$ > /tmp/check.sid
+
+region_ok() {  # region_ok <n> <file or piece prefix> <raw|zst>
+	eval "_m=\$R${1}_MD5 _b=\$((R${1}_SECTORS * 512))"
+	rm -f /tmp/count; mkfifo /tmp/count
+	wc -c < /tmp/count > /tmp/count.out & _c=$!
+	if [ "$3" = raw ]; then _g=$(tee /tmp/count < "$2" | md5sum | cut -c1-32)
+	else _g=$(cat "$2".* | zstd -dcq | tee /tmp/count | md5sum | cut -c1-32); fi
+	wait $_c
+	[ "$_g" = "$_m" ] && [ "$(tr -d ' \n' < /tmp/count.out)" = "$_b" ]
+}
+
+if region_ok 0 "$BK/$NAME.0-partition-table.img" raw &&
+	region_ok 2 "$BK/$NAME.2-p1.img.zst" zst &&
+	region_ok 3 "$BK/$NAME.3-p2.img.zst" zst; then
+	echo ok
+else
+	echo bad
+fi

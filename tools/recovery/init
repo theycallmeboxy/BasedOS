@@ -3,20 +3,23 @@
 # device's own stock kernel). It puts the built-in storage (the eMMC) back from the backup on the
 # card:
 #
-#   1. checks, writing nothing: the card's backup (backup/, by region, described in
-#      recovery/backup.info) is this device's eMMC (its ID and size), each region it writes back
-#      decompresses to the MD5 recorded when it was made, and the battery has enough charge (or
-#      the charger is in);
-#   2. shows what it would restore, and restores only once A, B, X and Y are tapped in that order
+#   1. checks, writing nothing, that the card's backup (backup/, by region, described in
+#      recovery/backup.info) is this device's eMMC (its ID and size), then waits on a start screen:
+#      a card left in by accident costs a tap of power, not a wait;
+#   2. on A, checks that each region it writes back decompresses to the MD5 recorded when it was
+#      made (minutes: B stops it and goes back to the start screen, power powers off), and that
+#      the battery has enough charge (or the charger is in);
+#   3. shows what it would restore, and restores only once A, B, X and Y are tapped in that order
 #      (tapping power powers off, on every screen);
-#   3. writes the partition table, p1 and p2 back to the eMMC, each at its sector, checking the
+#   4. writes the partition table, p1 and p2 back to the eMMC, each at its sector, checking the
 #      MD5 of what it decompressed, then reads each back and checks it again. The bootloader
 #      region is left as it is: it's what started this card, so it works, and a restore that
 #      never touches it can always be tried again from the card;
-#   4. says so, and powers off when power is tapped: take the card out and the device starts from
+#   5. says so, and powers off when power is tapped: take the card out and the device starts from
 #      the eMMC as it was when the backup was made.
 #
-# Only the eMMC is ever written, and only in step 3. The card is mounted read-only.
+# Only the eMMC is ever written, and only in step 4. The card is mounted read-only, so turning the
+# device off anywhere before that leaves both as they were.
 R=/recovery
 bb=$R/busybox
 $bb mkdir -p /proc /sys /dev /run/basedos /card /tmp $R/bin
@@ -147,41 +150,81 @@ mbr() { od -An -tu4 -j "$1" -N4 "$BK/$NAME.0-partition-table.img" | tr -d ' \n';
 	[ "$(mbr 470)" = "$R3_START" ] && [ "$(mbr 474)" = "$R3_SECTORS" ] ||
 	stop "This backup doesn't match this device." "the backup's regions aren't laid out as a restore can write them (backup.info against its partition table)"
 
-# progress <disk> <stat field> <sectors> <heading> <status> <after>: the share of <sectors> that
-# <disk> has read (field 3) or written (7) since it started, as "<status> N %<after>", on the
-# screen every 2 s until killed, so a step of minutes is seen moving.
+# progress <disk> <stat field> <sectors> <heading> <status> <after> [<line>...]: the share of
+# <sectors> that <disk> has read (field 3) or written (7) since it started, as
+# "<status> N %<after>", on the screen every 2 s until killed, so a step of minutes is seen moving.
+# The lines go under the backup's.
 progress() {
-	_base=$(awk -v f=$2 '{ print $f }' /sys/block/$1/stat)
-	while sleep 2; do
-		_now=$(awk -v f=$2 '{ print $f }' /sys/block/$1/stat)
-		_pct=$(( (_now - _base) * 100 / ($3 > 0 ? $3 : 1) ))
+	_d=$1 _f=$2 _n=$3 _h=$4 _st=$5 _af=$6; shift 6
+	_base=$(awk -v f=$_f '{ print $f }' /sys/block/$_d/stat)
+	_pct=0
+	while :; do
+		screen "$_st $_pct %$_af" "!$_h" "Backup:$TAB$WHEN" "Contains:$TAB$WHAT" "$@"
+		sleep 2
+		_now=$(awk -v f=$_f '{ print $f }' /sys/block/$_d/stat)
+		_pct=$(( (_now - _base) * 100 / (_n > 0 ? _n : 1) ))
 		[ $_pct -gt 99 ] && _pct=99
-		screen "$5 $_pct %$6" "!$4" "Backup:$TAB$WHEN" "Contains:$TAB$WHAT"
 	done
 }
 
-screen "Checking the backup..." "!RECOVERY CARD" "Backup:$TAB$WHEN" "Contains:$TAB$WHAT"
-# Each region it writes: whole (its size in bytes) and as it was made (its MD5). A short region
-# would be written short, the rest of the storage left as it is.
-region_ok() {  # region_ok <n> <file or piece prefix> <raw|zst>
-	eval "_m=\$R${1}_MD5 _b=\$((R${1}_SECTORS * 512))"
-	rm -f /tmp/count; mkfifo /tmp/count
-	wc -c < /tmp/count > /tmp/count.out & _c=$!
-	if [ "$3" = raw ]; then _g=$(tee /tmp/count < "$2" | md5sum | cut -c1-32)
-	else _g=$(cat "$2".* | zstd -dcq | tee /tmp/count | md5sum | cut -c1-32); fi
-	wait $_c
-	[ "$_g" = "$_m" ] && [ "$(tr -d ' \n' < /tmp/count.out)" = "$_b" ]
+# start_screen: what the card is, before anything takes time. A starts the check; power turns off.
+start_screen() {
+	screen "A: start    Power: turn off" "!RECOVERY CARD" "Backup:$TAB$WHEN" "Contains:$TAB$WHAT" "" \
+		"Restores the built-in storage from" "the backup on this card." "" \
+		"It checks the backup first, and" "asks before changing anything." "" \
+		"Turning off is safe until a" "restore starts."
+	listen
+	while :; do
+		case "$(key)" in
+		$A) return ;;
+		$POWER) off ;;
+		esac
+	done
 }
-# How far it has got: the card's sectors read against the size of what's checked (its first read
-# of them since power-on, so all of it comes from the card).
-progress $CARD 3 $(( $(du -ck "$BK/$NAME".[023]-* | tail -1 | cut -f1) * 2 )) "RECOVERY CARD" "Checking the backup:" "" & P=$!
-region_ok 0 "$BK/$NAME.0-partition-table.img" raw &&
-	region_ok 2 "$BK/$NAME.2-p1.img.zst" zst &&
-	region_ok 3 "$BK/$NAME.3-p2.img.zst" zst
-_rc=$?
-kill $P 2>/dev/null; wait $P 2>/dev/null
-[ $_rc -eq 0 ] ||
-	stop "The backup on this card is damaged. Make a new card." "the backup doesn't read as it was made (MD5 or size)"
+# check_backup: 0 if the backup is as it was made, 1 if not, 2 if B stopped it (power turns off).
+# The check (tools/recovery/check) runs in a session of its own, so stopping it stops every part
+# of it: the readers, zstd and the MD5s.
+export R0_SECTORS R0_MD5 R2_SECTORS R2_MD5 R3_SECTORS R3_MD5
+check_backup() {
+	# Read from the card, not from what an earlier check left in memory: the progress counts the
+	# card's reads.
+	sync; echo 3 > /proc/sys/vm/drop_caches
+	rm -f /tmp/check.out /tmp/check.sid
+	setsid $bb sh $R/check "$BK" "$NAME" > /tmp/check.out 2>/dev/null & _cp=$!
+	progress $CARD 3 $(( $(du -ck "$BK/$NAME".[023]-* | tail -1 | cut -f1) * 2 )) "RECOVERY CARD" \
+		"Checking the backup:" "" "" "B: stop    Power: turn off" "" \
+		"Turning off now is safe:" "nothing has been changed." & P=$!
+	listen
+	_why=""
+	# Until it prints its answer, or nothing of it is left (setsid may run it in a child of its own,
+	# so the session it recorded counts too).
+	while [ ! -s /tmp/check.out ] && { kill -0 $_cp 2>/dev/null ||
+		{ [ -s /tmp/check.sid ] && kill -0 "$(cat /tmp/check.sid)" 2>/dev/null; }; }; do
+		case "$(key 1000)" in
+		$B) _why=back; break ;;
+		$POWER) _why=off; break ;;
+		esac
+	done
+	if [ -n "$_why" ]; then
+		[ -s /tmp/check.sid ] && pkill -s "$(cat /tmp/check.sid)"
+		kill $_cp 2>/dev/null
+	fi
+	wait $_cp 2>/dev/null
+	kill $P 2>/dev/null; wait $P 2>/dev/null
+	case "$_why" in
+	back) log "check stopped (B)"; return 2 ;;
+	off) log "check stopped (power)"; off ;;
+	esac
+	[ "$(cat /tmp/check.out 2>/dev/null)" = ok ]
+}
+while :; do
+	start_screen
+	check_backup
+	case $? in
+	0) break ;;
+	1) stop "The backup on this card is damaged. Make a new card." "the backup doesn't read as it was made (MD5 or size)" ;;
+	esac
+done
 log "backup $NAME checks out"
 
 # Enough charge for a write of about 15 GB: 30 %, or the charger in.

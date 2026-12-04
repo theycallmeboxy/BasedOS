@@ -195,7 +195,7 @@ run_frontend() {
 		intermission_when_covered
 		exec /lib/ld-linux-aarch64.so.1 "$SD/System/frontend" > /tmp/frontend.log 2>&1 ;;
 	spruce/scripts/runtime.sh)
-		say "Starting spruce..." "starting spruce"
+		say "Starting frontend..." "starting $1"
 		intermission_when_covered
 		exec /bin/sh "$SD/$1" ;;
 	*.sh|.tmp_update/updater)
@@ -322,7 +322,7 @@ done
 _hints=$(boot_key_hints maintenance stock)
 {
 	echo "!NO FRONTEND ON THE SD CARD"
-	echo "Insert your spruce card."
+	echo "Insert an SD card with a frontend on it."
 	[ -n "$_hints" ] && echo "Or hold a labelled button."
 	[ -n "$_hints" ] && echo "$_hints"
 } > "$SPLASH_INFO"

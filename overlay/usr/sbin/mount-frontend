@@ -2,8 +2,8 @@
 # Mount the frontend card (the SD slot, controller 2a310000.mmc) on /mnt/SDCARD. Exit 0 when
 # mounted. QUIET=1 keeps "no card" out of the log (frontend-session polls with it). Only the SD
 # slot is ever looked at, never the eMMC.
-#   mount-frontend --dirty   only says whether the card in the slot is a FAT32 one that wasn't
-#                            unmounted cleanly and hasn't been checked since it went in (0), or
+#   mount-frontend --dirty   only says whether the card in the slot is a FAT32 or exFAT one that
+#                            wasn't unmounted cleanly and hasn't been checked since it went in (0), or
 #                            not (1), or that there's no card yet (2). Nothing is mounted or changed.
 . /usr/lib/basedos/functions
 SD=/mnt/SDCARD
@@ -44,11 +44,16 @@ type=$(blkid "$dev" 2>/dev/null | sed -n 's/.* TYPE="\([^"]*\)".*/\1/p')
 cid=$(cat /sys/block/$disk/device/cid 2>/dev/null)
 checked=/run/basedos/fsck-$cid
 
-# A FAT32 card that wasn't unmounted cleanly still has bit 0 of the boot sector's state byte
-# (0x41) set, as Linux's vfat leaves it while mounted.
-fat_dirty() {
-	[ "$(dd if="$1" bs=1 skip=82 count=5 2>/dev/null)" = FAT32 ] || return 1
-	[ $(( $(dd if="$1" bs=1 skip=65 count=1 2>/dev/null | hexdump -e '1/1 "%u"') % 2 )) -eq 1 ]
+# A card that wasn't unmounted cleanly still has its boot sector's dirty flag set, as Linux leaves
+# it while mounted: FAT32's is bit 0 of the state byte (0x41), exFAT's VolumeDirty is bit 1 of
+# VolumeFlags (0x6a).
+card_dirty() {
+	case "$type" in
+		vfat) [ "$(dd if="$1" bs=1 skip=82 count=5 2>/dev/null)" = FAT32 ] || return 1; _o=65 _m=1 ;;
+		exfat) [ "$(dd if="$1" bs=1 skip=3 count=5 2>/dev/null)" = EXFAT ] || return 1; _o=106 _m=2 ;;
+		*) return 1 ;;
+	esac
+	[ $(( $(dd if="$1" bs=1 skip=$_o count=1 2>/dev/null | hexdump -e '1/1 "%u"') & _m )) -ne 0 ]
 }
 # Repair once per insertion (per card ID), with the checker for its filesystem; its output goes
 # to a per-card file in /run, and only a summary to the log on the eMMC. The checkers can't say
@@ -72,10 +77,10 @@ repair() {
 }
 
 if [ -n "$DIRTY_ONLY" ]; then
-	[ "$type" = vfat ] && [ ! -e "$checked" ] && fat_dirty "$dev"
+	[ ! -e "$checked" ] && card_dirty "$dev"
 	exit
 fi
-[ "$type" = vfat ] && fat_dirty "$dev" && repair "not unmounted cleanly"
+card_dirty "$dev" && repair "not unmounted cleanly"
 
 try() {
 	case "$type" in

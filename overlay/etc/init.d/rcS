@@ -104,13 +104,62 @@ ifconfig lo 127.0.0.1 up
 # The boot keys before the card: a card that wasn't unmounted cleanly is checked first, which can
 # take a minute, and the button held since power-on must not have to wait that out. What's held
 # now is this boot's choice (frontend-session acts on it; with nothing here it reads them itself).
-# The stock OS needs no card check; maintenance mode does (its menu installs updates from the
-# card), but the button can be let go once the screen says so.
+# Maintenance mode has the card checked (its menu installs updates from the card), but the button
+# can be let go once the screen says so. The stock OS needs no card check, but it would use a
+# card that wasn't unmounted cleanly without one (its automount checks only a card it can't
+# write to): for such a card, the user chooses.
+
+# dirty_card_choice: the stock OS is asked for and the card wasn't unmounted cleanly: check it
+# first (A: status 0) or start the stock OS with it as it is (B: 1). Keys as events, from one
+# basedos-keys --watch, so the Start still held from power-on doesn't count.
+dirty_card_choice() {
+	_ka=$(button_code a) _kb=$(button_code b) _kf=/run/basedos/dirty-card-keys
+	{
+		echo "!SD CARD NOT CHECKED"
+		echo "The SD card wasn't unmounted"
+		echo "cleanly. The stock OS uses it"
+		echo "without checking it."
+		echo ""
+		echo "Checking it first is safer."
+	} > "$SPLASH_INFO"
+	splash "A: check first    B: skip the check"
+	rm -f $_kf; mkfifo $_kf
+	/usr/bin/basedos-keys --watch > $_kf 2>/dev/null & _kw=$!
+	exec 5< $_kf
+	_r=""
+	while [ -z "$_r" ] && read -r _k <&5; do
+		case "$_k" in "$_ka") _r=0 ;; "$_kb") _r=1 ;; esac
+	done
+	kill $_kw 2>/dev/null; wait $_kw 2>/dev/null
+	exec 5<&-
+	rm -f $_kf
+	return ${_r:-1}
+}
+
 boot_key_action > /run/basedos/boot-key 2>/dev/null
 read -r _key _act _ < /run/basedos/boot-key 2>/dev/null
+check_card=1
 case "$_act" in
 stock)
-	say "Starting the stock OS..." "boot keys read before the card: $_key, stock (no card check)" ;;
+	log "boot keys read before the card: $_key, stock"
+	# The card may not be probed yet this early: up to 2 s for it, as frontend-session waits.
+	_i=0
+	while QUIET=1 /usr/sbin/mount-frontend --dirty; _d=$?; [ $_d = 2 ] && [ $((_i += 1)) -lt 40 ]; do sleep 0.05; done
+	check_card=0
+	if [ $_d = 0 ]; then
+		if dirty_card_choice; then
+			log "card not unmounted cleanly: checked before the stock OS (A)"
+			check_card=1
+		else
+			log "card not unmounted cleanly: the stock OS starts without a check (B)"
+		fi
+	fi
+	if [ $check_card = 1 ]; then
+		printf '!CHECKING THE SD CARD\nThe stock OS starts after.\n' > "$SPLASH_INFO"
+	else
+		: > "$SPLASH_INFO"
+	fi
+	say "Starting the stock OS..." ;;
 maintenance)
 	# Said above the status line, which the card check uses for its seconds.
 	printf '!MAINTENANCE MODE\n%s registered: you can let go.\n' "$(button_label "$_key")" > "$SPLASH_INFO"
@@ -120,7 +169,7 @@ esac
 # Then the card: the frontend is what the user is waiting for. Often not probed yet this early;
 # frontend-session keeps trying (and says so if it never comes), and settles and installs system
 # updates (.bosupd at the card root) once the card is mounted, before the frontend starts.
-grep -q ' stock$' /run/basedos/boot-key 2>/dev/null || QUIET=1 /usr/sbin/mount-frontend
+[ $check_card = 1 ] && QUIET=1 /usr/sbin/mount-frontend
 
 # Everything slow goes to the background. Only the Wi-Fi driver: joining networks is the
 # frontend's (spruce's), and BasedOS's own (network up) starts only in maintenance mode. BasedOS's SSH starts with the frontends that bring none (frontend-session).

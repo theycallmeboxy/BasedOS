@@ -2,14 +2,19 @@
 # Mount the frontend card (the SD slot, controller 2a310000.mmc) on /mnt/SDCARD. Exit 0 when
 # mounted. QUIET=1 keeps "no card" out of the log (frontend-session polls with it). Only the SD
 # slot is ever looked at, never the eMMC.
+#   mount-frontend --dirty   only says whether the card in the slot is a FAT32 one that wasn't
+#                            unmounted cleanly and hasn't been checked since it went in (0), or
+#                            not (1), or that there's no card yet (2). Nothing is mounted or changed.
 . /usr/lib/basedos/functions
 SD=/mnt/SDCARD
+DIRTY_ONLY=""; [ "${1:-}" = --dirty ] && DIRTY_ONLY=1
 
 # Already mounted: fine if it's still the same card (its device there, with the ID it was mounted
 # with). A pulled card leaves a stale mount behind, which is dropped so a card put in can be
 # mounted; another card swapped in quickly gets the same device name, so the ID is what tells.
 MOUNTED_CID=/run/basedos/sd-cid
 cur=$(awk -v m="$SD" '$2 == m { print $1; exit }' /proc/mounts)
+[ -n "$cur" ] && [ -n "$DIRTY_ONLY" ] && exit 1
 if [ -n "$cur" ]; then
 	_d=${cur#/dev/}; _d=${_d%p[0-9]*}
 	[ -b "$cur" ] && [ "$(cat /sys/block/$_d/device/cid 2>/dev/null)" = "$(cat $MOUNTED_CID 2>/dev/null)" ] && exit 0
@@ -21,12 +26,13 @@ disk=""
 for b in /sys/block/mmcblk*; do
 	case "$(readlink -f "$b")" in */2a310000.mmc/*) disk=${b##*/}; break ;; esac
 done
-[ -n "$disk" ] || { [ -n "${QUIET:-}" ] || log "no card in the slot"; exit 1; }
+[ -n "$disk" ] || { [ -n "${QUIET:-}" ] || log "no card in the slot"; [ -n "$DIRTY_ONLY" ] && exit 2; exit 1; }
 # The whole-disk node appears a moment before its partitions: use the disk itself only when it
 # has no partition table at all.
 if [ -b "/dev/${disk}p1" ]; then
 	dev=/dev/${disk}p1
 elif [ -n "$(ls -d /sys/block/$disk/${disk}p* 2>/dev/null)" ]; then
+	[ -n "$DIRTY_ONLY" ] && exit 2
 	exit 1
 else
 	sleep 0.3
@@ -65,6 +71,10 @@ repair() {
 	log "card check ($type) exit $?: $(tail -1 "$checked")"
 }
 
+if [ -n "$DIRTY_ONLY" ]; then
+	[ "$type" = vfat ] && [ ! -e "$checked" ] && fat_dirty "$dev"
+	exit
+fi
 [ "$type" = vfat ] && fat_dirty "$dev" && repair "not unmounted cleanly"
 
 try() {

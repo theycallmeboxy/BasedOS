@@ -74,7 +74,7 @@ rm -f $REL/.sum
 # Setup's screens from the checked system layer.
 mkdir -p $CHECKED $M
 mount -t squashfs -o ro,loop $REL/rootfs.squashfs $M 2>/dev/null || fail "$DAMAGED" "the release's system layer doesn't mount"
-cp $M/usr/share/basedos/stock/* $M/usr/bin/basedos-splash $M/usr/bin/basedos-keys $M/etc/baseos-release $CHECKED/ 2>/dev/null
+cp $M/usr/share/basedos/stock/* $M/usr/bin/basedos-splash $M/usr/bin/basedos-keys $M/etc/basedos-release $CHECKED/ 2>/dev/null
 umount $M; rmdir $M
 [ -f $CHECKED/screen.sh ] && [ -x $CHECKED/basedos-splash ] && [ -x $CHECKED/basedos-keys ] ||
 	fail "$DAMAGED" "the release's system layer has no screens"

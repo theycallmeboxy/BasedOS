@@ -25,8 +25,8 @@ draw() {
 	{
 		echo "!MAINTENANCE MODE"
 		ssh_line
-		echo "Password:${TAB}root, or the card's baseos.conf"
-		printf 'Version:\t%s\nBuild:\t%s\n' "$BASEOS_VERSION" "$BASEOS_BUILD"
+		echo "Password:${TAB}root, or the card's basedos.conf"
+		printf 'Version:\t%s\nBuild:\t%s\n' "$BASEDOS_VERSION" "$BASEDOS_BUILD"
 		echo ""
 		_i=0
 		echo "$ITEMS" | while IFS='|' read -r _k _label; do
@@ -154,13 +154,13 @@ run() {
 '
 		set -f
 		# shellcheck disable=SC2086
-		pick "Install which update?" "Installed now: $BASEOS_BUILD" "" - $_labels; _rc=$?
+		pick "Install which update?" "Installed now: $BASEDOS_BUILD" "" - $_labels; _rc=$?
 		set +f; IFS=$_old_ifs
 		[ $_rc -eq 0 ] || return
 		_line=$(echo "$_list" | sed -n "${PICKED}p")
 		_p=${_line%%|*} _r=${_line#*|} _b=${_r%%|*} _r=${_r#*|} _k=${_r%%|*} _w=${_r#*|}
 		[ "$_k" = no ] && { MSG="$_b can't be installed: $_w."; return; }
-		confirm "Install $_b?" "It replaces $BASEOS_BUILD, and the device restarts." \
+		confirm "Install $_b?" "It replaces $BASEDOS_BUILD, and the device restarts." \
 			"If it won't start, stock starts instead. Run setup there to repair BasedOS." || return
 		draw "Installing $_b..."
 		basedos-update install "$_p"

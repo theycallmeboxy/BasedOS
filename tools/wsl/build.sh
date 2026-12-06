@@ -98,7 +98,7 @@ mv "$W/boot.scr.new" "$REPO/out/boot.scr"
 # build, and the stock build it runs on (its BUILD_ID, and the SHA-256 of the stock files BasedOS
 # boots and mounts: the kernel, the DTBs, SYSTEM), so the device's own stock is matched first.
 {
-	sed -n 's/^BASEOS_\(VERSION\|BUILD\)=/\1=/p' "$W/system/etc/baseos-release"
+	sed -n 's/^BASEDOS_\(VERSION\|BUILD\)=/\1=/p' "$W/system/etc/basedos-release"
 	echo "STOCK_BUILD=$(cat "$W/STOCK_BUILD")"
 	echo "STOCK_BUILD_ID=$STOCK_BUILD_ID"
 	for f in Image rk3576-gkd-atom.dtb rk3576-gkd-atom-hdmi.dtb rk3576-gkd-atom-usbdp.dtb SYSTEM; do
@@ -120,17 +120,17 @@ USB_LOADER=rk3576_usb_loader_ddr1.13_usbplug1.04.bin
 cp "$REPO/prepared/maskrom/$USB_LOADER" "$REPO/prepared/maskrom/LICENSE.rkbin.txt" "$REPO/out/"
 sh "$REPO/tools/recovery/build.sh" "$REPO" "$W" "$REPO/prepared/alpine/busybox.static" "$REPO/out"
 cp "$REPO/tools/basedos-setup.sh" "$REPO/out/basedos-setup.sh"
-rm -f "$REPO"/out/baseos-*.bosupd
+rm -f "$REPO"/out/basedos-*.bosupd
 # The update payload: the system layer, nothing of stock's (publishable).
-python3 "$REPO/tools/mkupdate.py" "$W/rootfs.squashfs" "$NEEDS_INITRD" 	"$STOCK_BUILD_ID" "$(cat "$REPO/VERSION")" 	"$(sed -n 's/^BASEOS_BUILD=//p' "$W/system/etc/baseos-release")" "$REPO/out"
+python3 "$REPO/tools/mkupdate.py" "$W/rootfs.squashfs" "$NEEDS_INITRD" 	"$STOCK_BUILD_ID" "$(cat "$REPO/VERSION")" 	"$(sed -n 's/^BASEDOS_BUILD=//p' "$W/system/etc/basedos-release")" "$REPO/out"
 for r in harvest-report.txt base32-report.txt lib32-gaps.txt; do
 	cp "$W/$r" "$REPO/out/$r" 2>/dev/null || true
 done
 # The manifest of this whole build, last: its name and every release file's SHA-256. release.sh
 # publishes only files that match it, so files from builds that didn't finish never mix in.
-BUILD_NAME=$(sed -n 's/^BASEOS_BUILD=//p' "$W/system/etc/baseos-release")
+BUILD_NAME=$(sed -n 's/^BASEDOS_BUILD=//p' "$W/system/etc/basedos-release")
 (cd "$REPO/out" && {
 	echo "# build $BUILD_NAME"
 	sha256sum release.info rootfs.squashfs initrd.uimg boot.scr recovery-initrd.uimg recovery.scr basedos-setup.sh \
-		"$USB_LOADER" LICENSE.rkbin.txt baseos-gkd350hultra-*.bosupd
+		"$USB_LOADER" LICENSE.rkbin.txt basedos-gkd350hultra-*.bosupd
 } > build.sha256.new && mv build.sha256.new build.sha256)

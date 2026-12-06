@@ -5,7 +5,7 @@
 # (basedos-setup.sh --screen) has these and setup's own.
 . "$UI/screen.sh"
 P1=/flash
-VERSION=$(sed -n 's/^BASEOS_VERSION=//p' "$UI/baseos-release" | tr -d '"')
+VERSION=$(sed -n 's/^BASEDOS_VERSION=//p' "$UI/basedos-release" | tr -d '"')
 # Stock's build as setup shows it: 20260613-c8ed06c.
 . /etc/os-release
 STOCK="$OS_VERSION-$(echo "$BUILD_ID" | cut -c1-7)"

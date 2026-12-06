@@ -4,7 +4,7 @@
 #   network          load bcmdhd and wait for wlan0 (rcS, every boot)
 #   network up       also join BasedOS's one network and get an address: BasedOS's own Wi-Fi,
 #                    for maintenance mode. The network is the card's (wifi_ssid in its
-#                    baseos.conf) or, without one, the one stock connected to last;
+#                    basedos.conf) or, without one, the one stock connected to last;
 #                    basedos-config --wifi writes its config to RAM (/run/basedos), just before.
 . /usr/lib/basedos/functions
 

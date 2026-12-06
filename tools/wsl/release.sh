@@ -23,15 +23,15 @@ BUILD=$(sed -n 's/^# build //p' "$OUT/build.sha256")
 case "$BUILD" in
 ''|*-dirty*) echo "out/ is from a build with uncommitted or untracked changes ($BUILD): commit, then build again" >&2; exit 1 ;;
 esac
-# The build carries the release's name (/etc/baseos-release, the maintenance screen,
+# The build carries the release's name (/etc/basedos-release, the maintenance screen,
 # basedos-update): tag the commit first (git tag -a <tag>), then build, then release.
 [ "$BUILD" = "$TAG" ] || { echo "out/ is build $BUILD, not $TAG: tag the commit $TAG first, then build again" >&2; exit 1; }
 (cd "$OUT" && grep -v '^#' build.sha256 | sha256sum -c --quiet) ||
 	{ echo "out/'s files aren't the ones build $BUILD made: build again" >&2; exit 1; }
-[ "$(tar -xOf "$OUT"/baseos-*.bosupd manifest 2>/dev/null | sed -n 's/^build=//p')" = "$TAG" ] &&
+[ "$(tar -xOf "$OUT"/basedos-*.bosupd manifest 2>/dev/null | sed -n 's/^build=//p')" = "$TAG" ] &&
 	grep -qx "BUILD=$TAG" "$OUT/release.info" ||
 	{ echo "out/'s .bosupd or release.info isn't build $TAG" >&2; exit 1; }
-BOSUPD=$(cd "$OUT" && ls baseos-gkd350hultra-*.bosupd 2>/dev/null | head -1)
+BOSUPD=$(cd "$OUT" && ls basedos-gkd350hultra-*.bosupd 2>/dev/null | head -1)
 [ -n "$BOSUPD" ] || { echo "out/ has no .bosupd" >&2; exit 1; }
 # The setup script is the build's copy, and the tag's.
 git -C "$REPO" show "$TAG:tools/basedos-setup.sh" | cmp -s - "$OUT/basedos-setup.sh" ||

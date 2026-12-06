@@ -281,25 +281,24 @@ echo "$STOCK_BUILD_ID" > usr/share/basedos/needs-stock
 # saved stock script against them before it puts it back.
 awk '$2 == "boot.scr" && length($1) == 64 { print $1 }' "$REPO/manifest/stock-builds.txt" > usr/share/basedos/stock-boot-scr.sha256
 [ -s usr/share/basedos/stock-boot-scr.sha256 ] || { echo "no stock boot.scr hashes in manifest/stock-builds.txt" >&2; exit 1; }
-cat > etc/baseos-release <<EOF
-BASEOS=1
-BASEOS_NAME=BasedOS
-BASEOS_PLATFORM=rk3576
-BASEOS_TARGET=gkd350hultra
-BASEOS_DEVICE=gkd350hultra
-BASEOS_MODEL="GKD 350H Ultra"
-BASEOS_MODEL_STRING=GKD350HUltra
-BASEOS_PANEL_ROTATION_CCW=270
-BASEOS_WIFI=true
-BASEOS_BLUETOOTH=false
-BASEOS_VERSION=$VERSION
-BASEOS_BUILD=$BUILD
-BASEOS_STOCK=$STOCK_BUILD
-BASEOS_STOCK_BUILD_ID=$STOCK_BUILD_ID
+cat > etc/basedos-release <<EOF
+BASEDOS_NAME=BasedOS
+BASEDOS_PLATFORM=rk3576
+BASEDOS_TARGET=gkd350hultra
+BASEDOS_DEVICE=gkd350hultra
+BASEDOS_MODEL="GKD 350H Ultra"
+BASEDOS_MODEL_STRING=GKD350HUltra
+BASEDOS_PANEL_ROTATION_CCW=270
+BASEDOS_WIFI=true
+BASEDOS_BLUETOOTH=false
+BASEDOS_VERSION=$VERSION
+BASEDOS_BUILD=$BUILD
+BASEDOS_STOCK=$STOCK_BUILD
+BASEDOS_STOCK_BUILD_ID=$STOCK_BUILD_ID
 EOF
 # What the device and setup read as text: no carriage returns (a Windows-written name once put
-# one in BASEOS_STOCK).
-for f in etc/baseos-release usr/share/basedos/needs-stock usr/share/basedos/stock-links; do
+# one in BASEDOS_STOCK).
+for f in etc/basedos-release usr/share/basedos/needs-stock usr/share/basedos/stock-links; do
 	[ -f "$f" ] || continue
 	! grep -q "$(printf '\r')" "$f" || { echo "$f has a carriage return" >&2; exit 1; }
 done
@@ -388,4 +387,4 @@ mkdir -p "$OUT/boot"
 echo "--- squashfs"
 mksquashfs "$SYS" "$W/rootfs.squashfs" -noappend -all-root -comp zstd -Xcompression-level 15 -b 256K -quiet
 ls -l "$W/rootfs.squashfs"
-grep -E "^BASEOS_(VERSION|BUILD|STOCK)" "$SYS/etc/baseos-release"
+grep -E "^BASEDOS_(VERSION|BUILD|STOCK)" "$SYS/etc/basedos-release"

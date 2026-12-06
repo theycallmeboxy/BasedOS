@@ -1,6 +1,6 @@
 # Shared helpers for BasedOS scripts. Sourced, not run.
 set -a
-. /etc/baseos-release
+. /etc/basedos-release
 set +a
 
 BASEDOS_LOG=/data/basedos.log
@@ -53,8 +53,8 @@ initrd_abi() {
 # @button label).
 splash_boot_info() {
 	{
-		printf 'Version:\t%s\n' "$BASEOS_VERSION"
-		printf 'Build:\t%s\n' "$BASEOS_BUILD"
+		printf 'Version:\t%s\n' "$BASEDOS_VERSION"
+		printf 'Build:\t%s\n' "$BASEDOS_BUILD"
 		boot_key_hints
 	} > "$SPLASH_INFO"
 }
@@ -65,7 +65,7 @@ maintenance_screen() {
 	{
 		echo "!MAINTENANCE MODE"
 		ssh_line
-		printf "Password:\troot, or the card's baseos.conf\n"
+		printf "Password:\troot, or the card's basedos.conf\n"
 	} > "$SPLASH_INFO"
 	splash "$@"
 }

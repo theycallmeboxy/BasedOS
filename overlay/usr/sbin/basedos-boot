@@ -172,7 +172,7 @@ status() {
 	*) echo "next boot: /boot/boot.scr DOESN'T LOOK LIKE A BOOT SCRIPT" ;;
 	esac
 	if check_stock $SS; then echo "stock's boot script: saved"; else echo "stock's boot script: NOT saved or not valid"; fi
-	echo "system: BasedOS $BASEOS_VERSION ($BASEOS_BUILD)"
+	echo "system: BasedOS $BASEDOS_VERSION ($BASEDOS_BUILD)"
 	[ -f $B/rootfs.new ] && echo "update: installed, put in place at the next start"
 	echo "initrd interface: $(initrd_abi)"
 }

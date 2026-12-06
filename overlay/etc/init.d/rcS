@@ -77,7 +77,7 @@ fi
 [ -n "$(find /data/basedos.log -size +256k 2>/dev/null)" ] && mv /data/basedos.log /data/basedos.log.1
 cat /run/basedos/early.log >> /data/basedos.log 2>/dev/null && rm -f /run/basedos/early.log
 [ -n "${early_rtc:-}" ] && log "no RTC time"
-log "boot $(cut -c1-8 /proc/sys/kernel/random/boot_id): BasedOS $BASEOS_VERSION ($BASEOS_BUILD)"
+log "boot $(cut -c1-8 /proc/sys/kernel/random/boot_id): BasedOS $BASEDOS_VERSION ($BASEDOS_BUILD)"
 [ $data_ok = 1 ] || say "Settings can't be saved this boot." \
 	"$BOOT_DISK p2 unusable (e2fsck exit $fsck_rc): /data is in RAM this boot; settings and logs won't persist"
 
@@ -88,7 +88,7 @@ for f in passwd group shadow; do
 	[ -s /data/etc/$f ] || cp /usr/share/basedos/accounts/$f /data/etc/$f
 done
 chmod 600 /data/etc/shadow
-# root's password is shadow's ("x"; locked there until basedos-config sets it from baseos.conf).
+# root's password is shadow's ("x"; locked there until basedos-config sets it from basedos.conf).
 # Accounts seeded before had an empty field, which BusyBox login (the serial console) takes as no
 # password: they get the "x".
 if awk -F: '$1 == "root" && $2 == "" { f = 1 } END { exit !f }' /data/etc/passwd 2>/dev/null; then

@@ -1,5 +1,5 @@
 # BasedOS: SSH as on the other BaseOS hosts. Root logs in with the password basedos-config sets
-# from the card's baseos.conf (default root); no empty passwords.
+# from the card's basedos.conf (default root); no empty passwords.
 HostKey /data/ssh/ssh_host_ed25519_key
 HostKey /data/ssh/ssh_host_rsa_key
 PidFile /run/sshd.pid

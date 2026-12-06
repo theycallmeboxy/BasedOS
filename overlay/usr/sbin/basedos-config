@@ -1,7 +1,7 @@
 #!/bin/sh
-# Apply the settings in baseos.conf at the card's root: the file and key=value format the other
-# BaseOS hosts read (upstream BaseOS, pvaibhav/BaseOS; the Miyoo Flip's, apommel/baseos-my355),
-# with their two general keys:
+# Apply the settings in basedos.conf at the card's root: upstream BaseOS's baseos.conf format
+# (pvaibhav/BaseOS) under BasedOS's own name, as FlipBase has its flipbase.conf (apommel/FlipBase),
+# so no other host's keys can collide with BasedOS's. Their two general keys:
 #   ssh_password=<text>   root's password, for BasedOS's SSH (default: root). A '#' in it is
 #                         part of the password; spaces around it are trimmed.
 #   hostname=<name>       letters, digits and '-', not at either end, up to 63 (default: basedos)
@@ -12,7 +12,7 @@
 # Lines starting with '#' are comments, and so is a '#' after a hostname. The last line for a key
 # wins. No card, no file or no key means the defaults. Card contents are data, never shell code,
 # and the cleartext passwords go no further than mkpasswd's and wpa_passphrase's stdin.
-# Usage: basedos-config [--wifi] [FILE]   (default: baseos.conf on the mounted card)
+# Usage: basedos-config [--wifi] [FILE]   (default: basedos.conf on the mounted card)
 #   --wifi   also write BasedOS's Wi-Fi config (WIFI_CONF, in RAM): only when that starts,
 #            since deriving the key takes a moment
 set -eu
@@ -26,7 +26,7 @@ wifi=0
 if [ "$#" -eq 1 ]; then
 	CONFIG=$1
 elif grep -q ' /mnt/SDCARD ' /proc/mounts; then
-	CONFIG=/mnt/SDCARD/baseos.conf
+	CONFIG=/mnt/SDCARD/basedos.conf
 else
 	CONFIG=/dev/null
 fi
@@ -52,7 +52,7 @@ name=$(conf_value hostname | sed 's/#.*//; s/[[:blank:]]*$//')
 if [ -z "$name" ]; then
 	name=$default_name
 elif ! valid_hostname "$name"; then
-	log "baseos.conf: hostname '$name' isn't valid; using $default_name"
+	log "basedos.conf: hostname '$name' isn't valid; using $default_name"
 	name=$default_name
 fi
 password=$(conf_value ssh_password)
@@ -143,13 +143,13 @@ if [ "$wifi" = 1 ]; then
 	wpass=$(conf_value wifi_password)
 	if [ -n "$ssid" ]; then
 		if [ "${#ssid}" -gt 32 ]; then
-			log "baseos.conf: wifi_ssid is longer than 32 bytes; BasedOS joins no network"
+			log "basedos.conf: wifi_ssid is longer than 32 bytes; BasedOS joins no network"
 			wifi_state "no Wi-Fi: wifi_ssid is too long"
 		elif [ -n "$wpass" ] && { [ "${#wpass}" -lt 8 ] || [ "${#wpass}" -gt 63 ]; }; then
-			log "baseos.conf: wifi_password must be 8 to 63 characters; BasedOS joins no network"
+			log "basedos.conf: wifi_password must be 8 to 63 characters; BasedOS joins no network"
 			wifi_state "no Wi-Fi: wifi_password needs 8-63 characters"
 		else
-			wifi_network "$(printf '%s' "$ssid" | hexdump -v -e '1/1 "%02x"')" "$ssid" "$wpass" "the network in the card's baseos.conf" || true
+			wifi_network "$(printf '%s' "$ssid" | hexdump -v -e '1/1 "%02x"')" "$ssid" "$wpass" "the network in the card's basedos.conf" || true
 		fi
 	else
 		# Stock's most recent: its settings files, newest Modified= last.
@@ -158,13 +158,13 @@ if [ "$wifi" = 1 ]; then
 			printf '%s %s\n' "$(sed -n 's/^Modified=//p' "$_s" | head -n 1)" "$_s"
 		done | sort | tail -n 1 | cut -d' ' -f2-)
 		if [ -z "$last" ]; then
-			log "BasedOS Wi-Fi: no network: none in the card's baseos.conf (wifi_ssid), none saved in stock's Wi-Fi menu"
-			wifi_state "no Wi-Fi: set wifi_ssid in baseos.conf"
+			log "BasedOS Wi-Fi: no network: none in the card's basedos.conf (wifi_ssid), none saved in stock's Wi-Fi menu"
+			wifi_state "no Wi-Fi: set wifi_ssid in basedos.conf"
 		else
 			shex=$(sed -n 's/^SSID=//p' "$last" | head -n 1)
 			case "$shex" in
 			''|*[!0-9a-fA-F]*) log "BasedOS Wi-Fi: stock's last network has no usable SSID ($last)"
-				wifi_state "no Wi-Fi: set wifi_ssid in baseos.conf" ;;
+				wifi_state "no Wi-Fi: set wifi_ssid in basedos.conf" ;;
 			*) wifi_network "$shex" "$(sed -n 's/^Name=//p' "$last" | head -n 1 | gkey_unescape)" \
 				"$(sed -n 's/^Passphrase=//p' "$last" | head -n 1 | gkey_unescape)" "the network stock connected to last" || true ;;
 			esac

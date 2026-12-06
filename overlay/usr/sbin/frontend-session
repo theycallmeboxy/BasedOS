@@ -1,6 +1,6 @@
 #!/bin/sh
 # Respawned by init. Finds the frontend on the card and execs it, with every
-# /etc/baseos-release key in the environment. First match wins:
+# /etc/basedos-release key in the environment. First match wins:
 #   System/frontend            (NextUI-style binary, run through ld.so)
 #   System/launch_frontend.sh
 #   spruce/scripts/runtime.sh  (spruceOS)
@@ -27,7 +27,7 @@
 # only in maintenance mode. SSH too, except for the frontends that bring none (NextUI), listed in
 # /data/frontend-ssh.conf or BasedOS's default (/usr/share/basedos/frontend-ssh.conf): for those,
 # BasedOS's server starts before the frontend, as on the other BaseOS hosts (root, password from
-# the card's baseos.conf).
+# the card's basedos.conf).
 export PATH=/usr/bin:/usr/sbin
 . /usr/lib/basedos/functions
 SD=/mnt/SDCARD
@@ -38,7 +38,7 @@ STATE=/run/basedos
 basedos_network() {
 	[ -f $STATE/basedos-network ] && return 0
 	touch $STATE/basedos-network
-	# The card's baseos.conf first: its network for the Wi-Fi, root's password for SSH. Early in a
+	# The card's basedos.conf first: its network for the Wi-Fi, root's password for SSH. Early in a
 	# boot the card may not be probed yet (rcS's try usually came first): up to the 2 s the usual
 	# path polls fast for. Later (from a waiting screen) it would have been: one try. In the
 	# background, so the menu is up at once. Without a card, the defaults.
@@ -299,7 +299,7 @@ if [ ! -f $STATE/updates-checked ]; then
 	fi
 fi
 
-# The card's baseos.conf (root's password, the hostname), applied before the frontend starts:
+# The card's basedos.conf (root's password, the hostname), applied before the frontend starts:
 # spruce copies the accounts as it starts. BasedOS's SSH, for the frontends that want it, starts in
 # run_frontend.
 /usr/sbin/basedos-config || log "basedos-config failed (exit $?)"

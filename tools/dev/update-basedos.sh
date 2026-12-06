@@ -11,7 +11,9 @@ SRC=${1:?usage: $0 <dir>}
 B=/boot/basedos
 die() { echo "ERROR: $*" >&2; exit 1; }
 
-grep -q '^BASEOS_NAME=BasedOS$' /etc/baseos-release 2>/dev/null || die "not running BasedOS"
+# A build from before the rename (2026-12-06) has /etc/baseos-release instead.
+grep -q '^BASEDOS_NAME=BasedOS$' /etc/basedos-release 2>/dev/null ||
+	grep -q '^BASEOS_NAME=BasedOS$' /etc/baseos-release 2>/dev/null || die "not running BasedOS"
 grep -q '^/dev/mmcblk0p1 /boot ' /proc/mounts || die "/boot isn't eMMC p1"
 [ -s "$SRC/rootfs.squashfs" ] || die "missing $SRC/rootfs.squashfs"
 

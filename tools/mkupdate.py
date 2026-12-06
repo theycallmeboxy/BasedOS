@@ -3,7 +3,7 @@
 
   mkupdate.py <system rootfs.squashfs> <needs-initrd> <stock build id> <version> <build> <out dir>
 
-Writes <out dir>/baseos-gkd350hultra-<version>.bosupd: an uncompressed tar of `manifest` and
+Writes <out dir>/basedos-gkd350hultra-<version>.bosupd: an uncompressed tar of `manifest` and
 `rootfs.squashfs` (the system layer). Only BasedOS's own files: BasedOS uses the device's own
 stock files in place (links into /stock), so the manifest names the stock build this system
 layer's links are made against (`stock`, its BUILD_ID), and a device with another stock refuses
@@ -11,7 +11,7 @@ the payload. BasedOS's boot files (boot.scr, the initrd) aren't in it: a bad one
 every boot before the boot counter could help; setup installs them. The
 manifest names the initrd interface the system layer needs (`needs-initrd`, its
 usr/share/basedos/needs-initrd), and a device whose initrd is older refuses it. The name is
-spruce's (baseos_local_update_file looks for baseos-<target>-*.bosupd at the card root); the format is BasedOS's own (`basedos-update/1`; overlay/usr/sbin/basedos-update
+BaseOS's update file under BasedOS's own name, as FlipBase does (flipbase-<target>-*.bosupd); the format is BasedOS's own (`basedos-update/1`; overlay/usr/sbin/basedos-update
 applies it). Integrity is a SHA-256 per file, checked again after writing; no signature, as the
 BaseOS projects: a key would be a single point of failure, and these files carry no secrets.
 """
@@ -50,7 +50,7 @@ def main():
     ]
     manifest = "".join(f"{k}={v}\n" for k, v in fields).encode()
     os.makedirs(outdir, exist_ok=True)
-    out = os.path.join(outdir, f"baseos-{TARGET}-{version}.bosupd")
+    out = os.path.join(outdir, f"basedos-{TARGET}-{version}.bosupd")
     with tarfile.open(out, "w", format=tarfile.USTAR_FORMAT) as tar:
         def add(name, data=None, path=None):
             info = tarfile.TarInfo(name)

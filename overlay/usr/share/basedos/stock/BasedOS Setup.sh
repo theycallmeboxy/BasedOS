@@ -20,7 +20,7 @@ stop() {
 ui_from() {
 	rm -rf $UI; mkdir -p $UI $M
 	mount -t squashfs -o ro,loop "$1" $M 2>/dev/null || return 1
-	cp $M/usr/share/basedos/stock/* $M/usr/bin/basedos-splash $M/usr/bin/basedos-keys $M/etc/baseos-release $UI/ 2>/dev/null
+	cp $M/usr/share/basedos/stock/* $M/usr/bin/basedos-splash $M/usr/bin/basedos-keys $M/etc/basedos-release $UI/ 2>/dev/null
 	umount $M
 	[ -f $UI/screen.sh ] && [ -f $UI/load ] && [ -x $UI/basedos-splash ] && [ -x $UI/basedos-keys ]
 }

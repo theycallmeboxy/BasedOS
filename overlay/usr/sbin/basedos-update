@@ -1,6 +1,6 @@
 #!/bin/sh
 # BasedOS system update from a .bosupd at the root of the frontend card (tools/mkupdate.py), named
-# as spruce's firmware updater expects of a BaseOS (baseos-<target>-<version>.bosupd).
+# basedos-<target>-<version>.bosupd (BaseOS's update file, under BasedOS's name, as FlipBase does).
 #
 # An update is installed only when asked for: from the frontend (spruce's firmware update app on
 # BasedOS runs `basedos-update request`, then reboots) or from the maintenance menu ("Update").
@@ -100,13 +100,13 @@ evaluate() {
 	EV_BUILD=$(field "$MANIFEST" build)
 	EV_SHA=$(field "$MANIFEST" rootfs-sha256)
 	[ "$(field "$MANIFEST" format)" = "$FORMAT" ] || { EV_REASON="format $(field "$MANIFEST" format), not $FORMAT"; return 2; }
-	[ "$(field "$MANIFEST" target)" = "$BASEOS_TARGET" ] || { EV_REASON="built for $(field "$MANIFEST" target), this is $BASEOS_TARGET"; return 2; }
+	[ "$(field "$MANIFEST" target)" = "$BASEDOS_TARGET" ] || { EV_REASON="built for $(field "$MANIFEST" target), this is $BASEDOS_TARGET"; return 2; }
 	case "$EV_SHA" in [0-9a-f][0-9a-f][0-9a-f][0-9a-f]*) ;; *) EV_REASON="no rootfs-sha256"; return 2 ;; esac
 	EV_STOCK=$(field "$MANIFEST" stock)
 	EV_WHY="made for another stock version"
 	[ -n "$EV_STOCK" ] || { EV_REASON="names no stock build (made for an older BasedOS)"; return 2; }
-	[ "$EV_STOCK" = "${BASEOS_STOCK_BUILD_ID:-}" ] ||
-		{ EV_REASON="made for stock build $EV_STOCK; this device's is ${BASEOS_STOCK_BUILD_ID:-unknown}"; return 2; }
+	[ "$EV_STOCK" = "${BASEDOS_STOCK_BUILD_ID:-}" ] ||
+		{ EV_REASON="made for stock build $EV_STOCK; this device's is ${BASEDOS_STOCK_BUILD_ID:-unknown}"; return 2; }
 	EV_WHY="needs a newer BasedOS install"
 	_need=$(field "$MANIFEST" needs-initrd)
 	case "$_need" in ''|*[!0-9]*) _need=1 ;; esac
@@ -116,13 +116,13 @@ evaluate() {
 	# Only forward: an old payload left on the card must not downgrade the device once it has moved
 	# past it. Two releases compare by their release names (pre-releases of one version included);
 	# otherwise a newer version, or a development rebuild of the running version.
-	_ev_rel=$(release_name "$EV_BUILD") _run_rel=$(release_name "${BASEOS_BUILD:-}")
+	_ev_rel=$(release_name "$EV_BUILD") _run_rel=$(release_name "${BASEDOS_BUILD:-}")
 	if [ -n "$_ev_rel" ] && [ -n "$_run_rel" ]; then
 		version_newer "$_ev_rel" "$_run_rel" ||
-			{ EV_REASON="not newer than the running $BASEOS_VERSION ($BASEOS_BUILD)"; return 1; }
-	elif version_newer "$EV_VERSION" "${BASEOS_VERSION:-0}"; then :
-	elif [ "$EV_VERSION" = "$BASEOS_VERSION" ] && [ "$EV_BUILD" != "$BASEOS_BUILD" ]; then :
-	else EV_REASON="not newer than the running $BASEOS_VERSION ($BASEOS_BUILD)"; return 1
+			{ EV_REASON="not newer than the running $BASEDOS_VERSION ($BASEDOS_BUILD)"; return 1; }
+	elif version_newer "$EV_VERSION" "${BASEDOS_VERSION:-0}"; then :
+	elif [ "$EV_VERSION" = "$BASEDOS_VERSION" ] && [ "$EV_BUILD" != "$BASEDOS_BUILD" ]; then :
+	else EV_REASON="not newer than the running $BASEDOS_VERSION ($BASEDOS_BUILD)"; return 1
 	fi
 	grep -q "^$EV_SHA " "$HISTORY" 2>/dev/null && { EV_REASON="already applied once"; return 1; }
 	EV_REASON="ready"
@@ -196,7 +196,7 @@ install_image() {
 	if ! member "$1" rootfs.squashfs "$B/rootfs.new" "$EV_SHA" "Installing $EV_BUILD:"; then
 		mount -o remount,ro /boot
 		set_aside "$1" failed "the system image didn't verify, or didn't fit"
-		say "Update failed. BasedOS is unchanged." "update failed: the system image didn't verify; still on $BASEOS_VERSION"
+		say "Update failed. BasedOS is unchanged." "update failed: the system image didn't verify; still on $BASEDOS_VERSION"
 		return 1
 	fi
 	mount -o remount,ro /boot
@@ -239,7 +239,7 @@ request() {
 }
 
 status() {
-	echo "running: BasedOS $BASEOS_VERSION ($BASEOS_BUILD), on stock ${BASEOS_STOCK:-?} (${BASEOS_STOCK_BUILD_ID:-?})"
+	echo "running: BasedOS $BASEDOS_VERSION ($BASEDOS_BUILD), on stock ${BASEDOS_STOCK:-?} (${BASEDOS_STOCK_BUILD_ID:-?})"
 	[ -f "$B/rootfs.new" ] && echo "installed, waiting for the restart: $B/rootfs.new"
 	_any=""
 	for _p in "$CARD"/*.bosupd; do

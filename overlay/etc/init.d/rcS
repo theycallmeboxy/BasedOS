@@ -101,10 +101,26 @@ hostname -F /etc/hostname
 ln -sf /data/machine-id /run/machine-id
 ifconfig lo 127.0.0.1 up
 
-# Card first: the frontend is what the user is waiting for. Often not probed yet this early;
+# The boot keys before the card: a card that wasn't unmounted cleanly is checked first, which can
+# take a minute, and the button held since power-on must not have to wait that out. What's held
+# now is this boot's choice (frontend-session acts on it; with nothing here it reads them itself).
+# The stock OS needs no card check; maintenance mode does (its menu installs updates from the
+# card), but the button can be let go once the screen says so.
+boot_key_action > /run/basedos/boot-key 2>/dev/null
+read -r _key _act _ < /run/basedos/boot-key 2>/dev/null
+case "$_act" in
+stock)
+	say "Starting the stock OS..." "boot keys read before the card: $_key, stock (no card check)" ;;
+maintenance)
+	# Said above the status line, which the card check uses for its seconds.
+	printf '!MAINTENANCE MODE\n%s registered: you can let go.\n' "$(button_label "$_key")" > "$SPLASH_INFO"
+	say "Starting maintenance mode..." "boot keys read before the card: $_key, maintenance" ;;
+esac
+
+# Then the card: the frontend is what the user is waiting for. Often not probed yet this early;
 # frontend-session keeps trying (and says so if it never comes), and settles and installs system
 # updates (.bosupd at the card root) once the card is mounted, before the frontend starts.
-QUIET=1 /usr/sbin/mount-frontend
+grep -q ' stock$' /run/basedos/boot-key 2>/dev/null || QUIET=1 /usr/sbin/mount-frontend
 
 # Everything slow goes to the background. Only the Wi-Fi driver: joining networks is the
 # frontend's (spruce's), and BasedOS's own (network up) starts only in maintenance mode. BasedOS's SSH starts with the frontends that bring none (frontend-session).

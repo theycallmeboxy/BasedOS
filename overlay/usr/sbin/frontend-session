@@ -210,7 +210,8 @@ run_frontend() {
 }
 
 # First session of this boot only: the boot keys (read once, a few ms; the choice holds for
-# the whole boot, respawns included).
+# the whole boot, respawns included). rcS read them before the card check (boot-key); a button
+# held only later still counts here.
 if [ ! -f $STATE/session-checked ]; then
 	touch $STATE/session-checked
 	if [ -f $MAINTENANCE_NEXT ]; then
@@ -218,7 +219,8 @@ if [ ! -f $STATE/session-checked ]; then
 		touch $STATE/maintenance
 		log "maintenance mode, as asked on the last boot's waiting screen"
 	fi
-	act=$(boot_key_action)
+	act=$(cat $STATE/boot-key 2>/dev/null)
+	[ -n "$act" ] || act=$(boot_key_action)
 	set -- $act
 	case "$2" in
 	"") ;;

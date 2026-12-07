@@ -7,7 +7,7 @@
 # written in, so it fetches the rest from that release), release.info (what setup checks first),
 # the system layer, the initrd, BasedOS's
 # boot script, the recovery card's initrd and boot script, the maskrom USB loader with rkbin's
-# licence (for recovery cards), the update payload (.bosupd: an install updates itself from it,
+# licence (for recovery cards), the update payload (.based: an install updates itself from it,
 # from the card root or through spruce's updater), and SHA256SUMS. Nothing of stock's
 # (BasedOS uses the device's own stock files in place). Refuses a build from a tree with
 # uncommitted changes, so a release is always a commit. Beside them, the setup card's zip (below).
@@ -28,11 +28,11 @@ esac
 [ "$BUILD" = "$TAG" ] || { echo "out/ is build $BUILD, not $TAG: tag the commit $TAG first, then build again" >&2; exit 1; }
 (cd "$OUT" && grep -v '^#' build.sha256 | sha256sum -c --quiet) ||
 	{ echo "out/'s files aren't the ones build $BUILD made: build again" >&2; exit 1; }
-[ "$(tar -xOf "$OUT"/basedos-*.bosupd manifest 2>/dev/null | sed -n 's/^build=//p')" = "$TAG" ] &&
+[ "$(tar -xOf "$OUT"/basedos-*.based manifest 2>/dev/null | sed -n 's/^build=//p')" = "$TAG" ] &&
 	grep -qx "BUILD=$TAG" "$OUT/release.info" ||
-	{ echo "out/'s .bosupd or release.info isn't build $TAG" >&2; exit 1; }
-BOSUPD=$(cd "$OUT" && ls basedos-gkd350hultra-*.bosupd 2>/dev/null | head -1)
-[ -n "$BOSUPD" ] || { echo "out/ has no .bosupd" >&2; exit 1; }
+	{ echo "out/'s .based or release.info isn't build $TAG" >&2; exit 1; }
+UPDATE_FILE=$(cd "$OUT" && ls basedos-gkd350hultra-*.based 2>/dev/null | head -1)
+[ -n "$UPDATE_FILE" ] || { echo "out/ has no .based" >&2; exit 1; }
 # The setup script is the build's copy, and the tag's.
 git -C "$REPO" show "$TAG:tools/basedos-setup.sh" | cmp -s - "$OUT/basedos-setup.sh" ||
 	{ echo "out/basedos-setup.sh isn't $TAG's tools/basedos-setup.sh" >&2; exit 1; }
@@ -40,7 +40,7 @@ R=$OUT/release-$TAG
 rm -rf "$R"; mkdir -p "$R"
 sed "s|^RELEASE_TAG=@RELEASE_TAG@\$|RELEASE_TAG=$TAG|" "$OUT/basedos-setup.sh" > "$R/basedos-setup.sh"
 grep -qx "RELEASE_TAG=$TAG" "$R/basedos-setup.sh" || { echo "couldn't write the tag into basedos-setup.sh" >&2; exit 1; }
-FILES="release.info rootfs.squashfs initrd.uimg boot.scr recovery-initrd.uimg recovery.scr rk3576_usb_loader_ddr1.13_usbplug1.04.bin LICENSE.rkbin.txt $BOSUPD"
+FILES="release.info rootfs.squashfs initrd.uimg boot.scr recovery-initrd.uimg recovery.scr rk3576_usb_loader_ddr1.13_usbplug1.04.bin LICENSE.rkbin.txt $UPDATE_FILE"
 for f in $FILES; do
 	cp "$OUT/$f" "$R/$f"
 done
@@ -52,7 +52,7 @@ S=$OUT/setup-card-$TAG
 rm -rf "$S"; mkdir -p "$S/roms/ports" "$S/basedos-setup"
 git -C "$REPO" show "$TAG:overlay/usr/share/basedos/stock/BasedOS Setup.sh" > "$S/roms/ports/BasedOS Setup.sh"
 for f in basedos-setup.sh SHA256SUMS $FILES; do
-	case "$f" in *.bosupd) continue ;; esac
+	case "$f" in *.based) continue ;; esac
 	cp "$R/$f" "$S/basedos-setup/$f"
 done
 (cd "$S" && python3 -m zipfile -c "$R/$CARD_ZIP" roms basedos-setup) || { echo "couldn't make $CARD_ZIP" >&2; exit 1; }

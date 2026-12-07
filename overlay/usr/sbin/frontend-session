@@ -285,7 +285,7 @@ until QUIET=1 /usr/sbin/mount-frontend 2>/dev/null; do
 done
 rm -f /run/basedos/said-nocard
 
-# A system update, once a boot, now that the card is here (.bosupd at its root, as spruce's updater
+# A system update, once a boot, now that the card is here (.based at its root, as spruce's updater
 # leaves them), only if the frontend asked for it (basedos-update request): install it and reboot
 # into it. The request is used up first, so a failing update isn't retried at every boot. Only
 # with /data on p2 (the update's record lives there).

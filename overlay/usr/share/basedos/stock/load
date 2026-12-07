@@ -50,7 +50,7 @@ rm -rf $REL $CHECKED; mkdir -p $REL
 [ -s "$SRC/SHA256SUMS" ] && cp "$SRC/SHA256SUMS" $REL/ || fail "$DAMAGED" "no SHA256SUMS in $SRC"
 while read -r _sum _f; do
 	_f=${_f#\*}
-	case "$_f" in ""|*.bosupd) continue ;; esac
+	case "$_f" in ""|*.based) continue ;; esac
 	[ -f "$SRC/$_f" ] || fail "$DAMAGED" "$SRC/$_f is missing"
 	_size=$(size_of "$SRC/$_f")
 	add "[ ] $_f"

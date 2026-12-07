@@ -168,7 +168,7 @@ esac
 
 # Then the card: the frontend is what the user is waiting for. Often not probed yet this early;
 # frontend-session keeps trying (and says so if it never comes), and settles and installs system
-# updates (.bosupd at the card root) once the card is mounted, before the frontend starts.
+# updates (.based at the card root) once the card is mounted, before the frontend starts.
 [ $check_card = 1 ] && QUIET=1 /usr/sbin/mount-frontend
 
 # Everything slow goes to the background. Only the Wi-Fi driver: joining networks is the

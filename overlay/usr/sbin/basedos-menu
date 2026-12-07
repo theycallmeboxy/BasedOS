@@ -136,7 +136,7 @@ run() {
 		basedos-boot stock-once --reboot && while :; do sleep 3600; done
 		MSG="Couldn't start stock." ;;
 	update)
-		# A .bosupd on the card, picked by hand (older ones too).
+		# A .based on the card, picked by hand (older ones too).
 		[ -f /run/basedos/data-ok ] || { MSG="Can't update: settings storage unavailable."; return; }
 		QUIET=1 /usr/sbin/mount-frontend >/dev/null 2>&1
 		_list=$(basedos-update list 2>/dev/null)

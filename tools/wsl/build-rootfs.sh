@@ -18,7 +18,7 @@
 #   system    everything of BasedOS's own: its userland from its Buildroot root
 #             (manifest/base.list: glibc, OpenSSH, wpa_supplicant, ALSA, ...), BusyBox, the overlay,
 #             SDL2, librga, bash, the boot tools and identity files, and the links into /stock.
-#             A .bosupd carries it.
+#             A .based carries it.
 #   stock     what the links point at, harvested here only as a build-time view (<work>/vendor):
 #             the checks below and the merged view use it; it never leaves the PC.
 # Outputs in <work>: rootfs.squashfs (the system layer, as it is on the device), and

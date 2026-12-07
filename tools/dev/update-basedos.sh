@@ -2,8 +2,8 @@
 # Developer update, run ON the device under BasedOS:
 #   update-basedos.sh <dir with rootfs.squashfs [initrd.uimg] [boot.scr]>
 # Writes the rootfs (the system layer) beside the running one as basedos/rootfs.new, verified from
-# the eMMC, as a .bosupd does; the initrd puts it in place at the next start (the running image
-# can't be replaced while it's in use). Like a .bosupd, a rootfs made for another stock build (its
+# the eMMC, as a .based does; the initrd puts it in place at the next start (the running image
+# can't be replaced while it's in use). Like a .based, a rootfs made for another stock build (its
 # needs-stock) is refused (docs/plan.md, Architecture). Reboot to use it; one that never reaches
 # rcS sends the device to stock after three tries (setup's Repair puts a release back).
 set -eu

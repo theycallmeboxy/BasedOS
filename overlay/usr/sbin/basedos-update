@@ -1,10 +1,11 @@
 #!/bin/sh
-# BasedOS system update from a .bosupd at the root of the frontend card (tools/mkupdate.py), named
-# basedos-<target>-<version>.bosupd (BaseOS's update file, under BasedOS's name, as FlipBase does).
+# BasedOS system update from a .based at the root of the frontend card (tools/mkupdate.py), named
+# basedos-<target>-<version>.based. Its own extension, not BaseOS's .bosupd: the BaseOS hosts
+# install any *.bosupd at the card root (and reject what isn't theirs), and a card moves between them.
 #
 # An update is installed only when asked for: from the frontend (spruce's firmware update app on
 # BasedOS runs `basedos-update request`, then reboots) or from the maintenance menu ("Update").
-# A .bosupd that's just on the card is left alone.
+# A .based that's just on the card is left alone.
 #
 #   request   the frontend: install at the next boot (a mark in /data/update, used once).
 #   apply     install the first applicable payload (newer than the running one, not installed
@@ -30,7 +31,7 @@
 # waiting. One that never reaches userspace sends the device to stock after three tries (the
 # initrd's boot counter); setup, run from stock, repairs BasedOS.
 #
-# A payload that won't be applied is set aside on the card (renamed <name>.bosupd.skipped,
+# A payload that won't be applied is set aside on the card (renamed <name>.based.skipped,
 # .refused or .failed), so neither this nor spruce's updater keeps offering or retrying it.
 export PATH=/usr/bin:/usr/sbin
 . /usr/lib/basedos/functions
@@ -40,7 +41,7 @@ CARD=/mnt/SDCARD
 B=/boot/basedos
 STATE_DIR=/data/update
 HISTORY=$STATE_DIR/history
-MANIFEST=/run/basedos/bosupd-manifest
+MANIFEST=/run/basedos/update-manifest
 REQUEST=$STATE_DIR/requested
 
 field() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -1; }
@@ -162,7 +163,7 @@ member() {
 	mv "$3.new" "$3" && sync
 }
 
-# set_aside <payload> <skipped|refused|failed> <why>: rename it out of the *.bosupd glob, so it isn't
+# set_aside <payload> <skipped|refused|failed> <why>: rename it out of the *.based glob, so it isn't
 # looked at (or offered by spruce) again.
 set_aside() {
 	if mv -f "$1" "$1.$2" 2>/dev/null; then log "$1 $2 ($3); renamed to ${1##*/}.$2"
@@ -171,11 +172,11 @@ set_aside() {
 
 apply() {
 	_found=""
-	for _p in "$CARD"/*.bosupd; do [ -f "$_p" ] && _found=1 && break; done
+	for _p in "$CARD"/*.based; do [ -f "$_p" ] && _found=1 && break; done
 	[ -n "$_found" ] || return 0
 	mkdir -p "$STATE_DIR" || { log "can't write $STATE_DIR; not updating"; return 1; }
 	_chosen=""
-	for _p in "$CARD"/*.bosupd; do
+	for _p in "$CARD"/*.based; do
 		[ -f "$_p" ] || continue
 		evaluate "$_p"; _r=$?
 		case $_r in
@@ -211,7 +212,7 @@ install_image() {
 
 # list: the maintenance menu's list of payloads on the card (changes nothing on it).
 list() {
-	for _p in "$CARD"/*.bosupd; do
+	for _p in "$CARD"/*.based; do
 		[ -f "$_p" ] || continue
 		evaluate "$_p"; _r=$?
 		case $_r in
@@ -242,7 +243,7 @@ status() {
 	echo "running: BasedOS $BASEDOS_VERSION ($BASEDOS_BUILD), on stock ${BASEDOS_STOCK:-?} (${BASEDOS_STOCK_BUILD_ID:-?})"
 	[ -f "$B/rootfs.new" ] && echo "installed, waiting for the restart: $B/rootfs.new"
 	_any=""
-	for _p in "$CARD"/*.bosupd; do
+	for _p in "$CARD"/*.based; do
 		[ -f "$_p" ] || continue
 		_any=1
 		evaluate "$_p"; _r=$?
@@ -253,7 +254,7 @@ status() {
 		*) echo "$_p: refused: $EV_REASON" ;;
 		esac
 	done
-	[ -n "$_any" ] || echo "no .bosupd at the root of the card"
+	[ -n "$_any" ] || echo "no .based at the root of the card"
 }
 
 case "${1:-}" in

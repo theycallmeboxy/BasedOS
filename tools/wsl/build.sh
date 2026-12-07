@@ -120,7 +120,7 @@ USB_LOADER=rk3576_usb_loader_ddr1.13_usbplug1.04.bin
 cp "$REPO/prepared/maskrom/$USB_LOADER" "$REPO/prepared/maskrom/LICENSE.rkbin.txt" "$REPO/out/"
 sh "$REPO/tools/recovery/build.sh" "$REPO" "$W" "$REPO/prepared/alpine/busybox.static" "$REPO/out"
 cp "$REPO/tools/basedos-setup.sh" "$REPO/out/basedos-setup.sh"
-rm -f "$REPO"/out/basedos-*.bosupd
+rm -f "$REPO"/out/basedos-*.based
 # The update payload: the system layer, nothing of stock's (publishable).
 python3 "$REPO/tools/mkupdate.py" "$W/rootfs.squashfs" "$NEEDS_INITRD" 	"$STOCK_BUILD_ID" "$(cat "$REPO/VERSION")" 	"$(sed -n 's/^BASEDOS_BUILD=//p' "$W/system/etc/basedos-release")" "$REPO/out"
 for r in harvest-report.txt base32-report.txt lib32-gaps.txt; do
@@ -132,5 +132,5 @@ BUILD_NAME=$(sed -n 's/^BASEDOS_BUILD=//p' "$W/system/etc/basedos-release")
 (cd "$REPO/out" && {
 	echo "# build $BUILD_NAME"
 	sha256sum release.info rootfs.squashfs initrd.uimg boot.scr recovery-initrd.uimg recovery.scr basedos-setup.sh \
-		"$USB_LOADER" LICENSE.rkbin.txt basedos-gkd350hultra-*.bosupd
+		"$USB_LOADER" LICENSE.rkbin.txt basedos-gkd350hultra-*.based
 } > build.sha256.new && mv build.sha256.new build.sha256)

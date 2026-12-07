@@ -1,7 +1,7 @@
 work/
 prepared/
 *.img
-*.bosupd
+*.based
 *.squashfs
 *.cpio*
 out/

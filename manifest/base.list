@@ -1,7 +1,7 @@
 # What BasedOS takes from its own Buildroot root (tools/buildroot/build.sh, buildroot/) into the
 # system layer: the userland that used to come from stock (docs/vendor-minimal.md). Same format
 # as harvest.list; the libraries these need are added automatically, and the build fails if one
-# is missing. Everything here is built from source, so it ships in .bosupd updates.
+# is missing. Everything here is built from source, so it ships in .based updates.
 
 ## glibc (2.41): the loader, and the parts loaded with dlopen() or by name, which the closure
 ## can't see

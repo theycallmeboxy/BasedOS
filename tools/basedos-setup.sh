@@ -277,20 +277,22 @@ else
 	say $TOOLS
 fi
 
-# This release, and the stock build it runs on: its BUILD_ID, then the files BasedOS boots and
-# mounts in place (stock's kernel, DTBs, SYSTEM), each against release.info's SHA-256.
+# This release, and the stock build it runs on: its BUILD_ID, then the files BasedOS boots in place
+# (stock's kernel and DTBs) and, inside stock's SYSTEM, each file BasedOS links to, against
+# release.info's SHA-256. Not SYSTEM as a whole: GKD's IUX factory image repacks it around its own
+# frontend, with every file BasedOS uses unchanged.
 release_file release.info
 INFO=$HERE/release.info
 VERSION=$(sed -n 's/^VERSION=//p' "$INFO") BUILD=$(sed -n 's/^BUILD=//p' "$INFO")
 STOCK_BUILD=$(sed -n 's/^STOCK_BUILD=//p' "$INFO" | tr -d '\r') STOCK_ID=$(sed -n 's/^STOCK_BUILD_ID=//p' "$INFO")
-[ -n "$VERSION" ] && [ -n "$STOCK_ID" ] && grep -q '^P1 ' "$INFO" || die "The release's information file is incomplete."
+[ -n "$VERSION" ] && [ -n "$STOCK_ID" ] && grep -q '^P1 ' "$INFO" && grep -q '^SYS ' "$INFO" ||
+	die "The release's information file is incomplete."
 HAVE_ID=$(sed -n 's/^BUILD_ID="\{0,1\}\([0-9a-f]*\)"\{0,1\}$/\1/p' /etc/os-release)
 [ "$HAVE_ID" = "$STOCK_ID" ] ||
 	die "This stock OS version isn't supported by this BasedOS release, which is made for $STOCK_BUILD."
-# One line each, ticked as it checks out; the one being read shows how far it has got (SYSTEM takes
-# about half a minute).
+# One line each, ticked as it checks out; the one being read shows how far it has got.
 if [ -n "$SCREEN" ]; then say "Stock OS files:"
-else say "checking stock's files (about half a minute)..."; fi
+else say "checking stock's files..."; fi
 grep '^P1 ' "$INFO" > "$T/p1"
 while read -r _k _sha _f; do
 	[ -f "$STOCK_P1/$_f" ] || die "The stock OS is missing $_f."
@@ -308,6 +310,19 @@ while read -r _k _sha _f; do
 	if [ -n "$SCREEN" ]; then ui_last "[x] $_f"; fi
 done < "$T/p1"
 rm -f "$T/p1" "$T/sum"
+[ -n "$SCREEN" ] && say "[ ] SYSTEM"
+[ -f "$STOCK_P1/SYSTEM" ] || die "The stock OS is missing SYSTEM."
+mkdir -p "$T/mnt/system"
+mount -t squashfs -o ro,loop "$STOCK_P1/SYSTEM" "$T/mnt/system" 2>/dev/null || die "The stock OS's SYSTEM won't mount."
+awk '$1 == "SYS" { print $2 "  " $3 }' "$INFO" > "$T/sys.sha256"
+(cd "$T/mnt/system" && sha256sum -c "$T/sys.sha256") > "$T/sys.out" 2>&1; _rc=$?
+umount "$T/mnt/system"
+if [ $_rc -ne 0 ]; then
+	printf 'SYSTEM: %s\n' "$(grep -v ': OK$' "$T/sys.out" | head -1)" >&2
+	die "The stock OS's SYSTEM isn't the build this BasedOS release expects."
+fi
+[ -n "$SCREEN" ] && ui_last "[x] SYSTEM"
+rm -f "$T/sys.sha256" "$T/sys.out"
 printf '%s\n' "stock OS version supported by this BasedOS release"
 
 # Power: 30 %, or the charger in.

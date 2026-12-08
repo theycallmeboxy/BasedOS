@@ -95,13 +95,15 @@ mv "$W/boot.scr.new" "$REPO/out/boot.scr"
 # The recovery card's initrd and boot script (tools/recovery), and the setup script itself: with
 # rootfs.squashfs, initrd.uimg and boot.scr, that's the release folder basedos-setup runs from.
 # release.info: what basedos-setup checks before it asks anything or downloads the rest: this
-# build, and the stock build it runs on (its BUILD_ID, and the SHA-256 of the stock files BasedOS
-# boots and mounts: the kernel, the DTBs, SYSTEM), so the device's own stock is matched first.
+# build, and the stock build it runs on (its BUILD_ID, the SHA-256 of the stock files BasedOS boots:
+# the kernel and the DTBs, and of each file in SYSTEM it links to), so the device's own stock is
+# matched first. Not SYSTEM's own hash: GKD's IUX factory image repacks SYSTEM around its own
+# frontend, with every file BasedOS uses unchanged.
 {
 	sed -n 's/^BASEDOS_\(VERSION\|BUILD\)=/\1=/p' "$W/system/etc/basedos-release"
 	echo "STOCK_BUILD=$(cat "$W/STOCK_BUILD")"
 	echo "STOCK_BUILD_ID=$STOCK_BUILD_ID"
-	for f in Image rk3576-gkd-atom.dtb rk3576-gkd-atom-hdmi.dtb rk3576-gkd-atom-usbdp.dtb SYSTEM; do
+	for f in Image rk3576-gkd-atom.dtb rk3576-gkd-atom-hdmi.dtb rk3576-gkd-atom-usbdp.dtb; do
 		# Checked here: a missing file would give an empty hash inside $(...) without stopping
 		# the build, and a release no device can install.
 		h=$(sha256sum < "$STOCK/$f" | cut -c1-64)
@@ -109,8 +111,20 @@ mv "$W/boot.scr.new" "$REPO/out/boot.scr"
 		[ ${#h} -eq 64 ] || { echo "release.info: no SHA-256 for stock's $f ($STOCK/$f)" >&2; exit 1; }
 		echo "P1 $h $f"
 	done
+	# Inside SYSTEM: each file the system layer links to (usr/share/basedos/stock-links: <path>
+	# /stock/<path in SYSTEM>), from the unpacked stock root.
+	awk '{ sub("^/stock/", "", $2); print $2 }' "$W/system/usr/share/basedos/stock-links" | sort -u |
+	while read -r f; do
+		case "$f" in ""|/*|*..*|*" "*) echo "release.info: odd stock path '$f'" >&2; exit 1 ;; esac
+		h=$(sha256sum < "$W/stock-root/$f" | cut -c1-64)
+		case "$h" in *[!0-9a-f]*|"") h="" ;; esac
+		[ ${#h} -eq 64 ] || { echo "release.info: no SHA-256 for stock's SYSTEM/$f" >&2; exit 1; }
+		echo "SYS $h $f"
+	done
 } > "$REPO/out/release.info"
-[ "$(grep -c '^P1 [0-9a-f]\{64\} ' "$REPO/out/release.info")" -eq 5 ] || { echo "release.info: stock's file hashes missing" >&2; exit 1; }
+[ "$(grep -c '^P1 [0-9a-f]\{64\} ' "$REPO/out/release.info")" -eq 4 ] || { echo "release.info: stock's file hashes missing" >&2; exit 1; }
+[ "$(grep -c '^SYS [0-9a-f]\{64\} ' "$REPO/out/release.info")" -eq "$(awk '{ print $2 }' "$W/system/usr/share/basedos/stock-links" | sort -u | wc -l)" ] ||
+	{ echo "release.info: hashes missing for files in stock's SYSTEM" >&2; exit 1; }
 # The RK3576 maskrom USB loader (Rockchip's rkbin DDR init and usbplug, packed by
 # tools/maskrom/mk-usb-loader.py) and rkbin's licence: setup puts them on every recovery card, so a
 # maskrom restore from a PC needs nothing else (docs/recovery.md). Distributable under rkbin's

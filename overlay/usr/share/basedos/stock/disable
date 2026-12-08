@@ -57,8 +57,9 @@ scr_ok $P1/boot.scr.stock && ! is_basedos $P1/boot.scr.stock ||
 	fail "BasedOS's files are damaged." "stock's saved boot script ($P1/boot.scr.stock) isn't there or isn't whole"
 if ! confirm "Disable BasedOS?" "The device boots the stock OS instead of BasedOS." "BasedOS stays installed." \
 	"To turn it on again, use Ports > BasedOS Manager > Enable BasedOS."; then
+	# 3: cancelled, back to the menu.
 	screen_off
-	exit 0
+	exit 3
 fi
 screen "Disabling BasedOS..." "!Disable BasedOS"
 

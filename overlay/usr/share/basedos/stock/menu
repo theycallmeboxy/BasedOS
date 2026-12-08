@@ -27,11 +27,12 @@ else
 fi
 
 screen_on
-if ! pick "BasedOS $VERSION" "Stock OS:${TAB}$STOCK" "Power:${TAB}$PW" "" "$NOW" "" - "$LABEL" "Uninstall BasedOS"; then
-	screen_off
-	exit 0
-fi
-case $PICKED in 1) a=$TOGGLE ;; *) a=uninstall ;; esac
-# It shows its own screens; the frontend is stopped already, so it leaves restarting it to this.
-/bin/bash "$UI/$a"
+# Until B here, or an action that went ahead (or failed, and said so): a cancelled one (3) comes
+# back to the menu.
+while pick "BasedOS $VERSION" "Stock OS:${TAB}$STOCK" "Power:${TAB}$PW" "" "$NOW" "" - "$LABEL" "Uninstall BasedOS"; do
+	case $PICKED in 1) a=$TOGGLE ;; *) a=uninstall ;; esac
+	# It shows its own screens; the frontend is stopped already, so it leaves restarting it to this.
+	/bin/bash "$UI/$a"
+	[ $? -eq 3 ] || break
+done
 screen_off

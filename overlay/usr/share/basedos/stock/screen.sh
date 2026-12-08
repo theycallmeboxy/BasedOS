@@ -110,9 +110,9 @@ pick() {
 	done
 }
 
-# confirm <question> <line>...: 0 once A, B, X, Y are tapped in that order; 1 on any other button,
-# or 10 s without one (as BasedOS's maintenance menu). The lines say what happens; the status
-# shows how far it's got.
+# confirm <question> <line>...: 0 once A, B, X, Y are tapped in that order; 1 on any other button.
+# It waits for the first tap; after that, a 5 s pause starts the sequence over (as the recovery card
+# and BasedOS's maintenance menu). The lines say what happens; the status shows how far it's got.
 confirm() {
 	ui_q=$1; shift
 	ui_i=0
@@ -120,7 +120,13 @@ confirm() {
 	while :; do
 		case $ui_i in 0) ui_tap="_ _ _ _" ;; 1) ui_tap="A _ _ _" ;; 2) ui_tap="A B _ _" ;; *) ui_tap="A B X _" ;; esac
 		screen "Tapped: $ui_tap" "!$ui_q" "$@" "" "Tap A, B, X, Y to confirm." "Any other button cancels."
-		case "$ui_i:$(key 10)" in
+		if [ $ui_i -eq 0 ]; then ui_k=$(key); else ui_k=$(key 5); fi
+		# No key: a pause, or the reader is gone (no input device left), which cancels.
+		if [ -z "$ui_k" ]; then
+			kill -0 "$ui_kw" 2>/dev/null && [ $ui_i -gt 0 ] && { ui_i=0; continue; }
+			unlisten; return 1
+		fi
+		case "$ui_i:$ui_k" in
 		0:$UI_A|1:$UI_B|2:$UI_X) ui_i=$((ui_i + 1)) ;;
 		3:$UI_Y)
 			unlisten

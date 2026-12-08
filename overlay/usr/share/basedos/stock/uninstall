@@ -32,8 +32,9 @@ is_basedos() { dd if="$1" bs=64 skip=1 2>/dev/null | grep -q "rdinit=/basedos/in
 screen_on
 if ! confirm "Uninstall BasedOS?" "Removes BasedOS and its settings." "The stock OS and your SD card aren't touched." \
 	"Its Ports entry goes too. To install BasedOS again, use a setup card." "" "This can't be undone."; then
+	# 3: cancelled, back to the menu.
 	screen_off
-	exit 0
+	exit 3
 fi
 screen "Uninstalling BasedOS..." "!Uninstall BasedOS"
 echo "$(date) uninstall: confirmed" >> $LOG

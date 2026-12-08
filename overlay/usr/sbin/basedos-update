@@ -20,7 +20,9 @@
 #   latest release|preview
 #             the maintenance menu's Install from OTA: the newest release's (or preview's)
 #             update for this device on GitHub (below).
-#   download  then fetch it to the card root and check it; prints its path, for install.
+#   download  then fetch it to RAM (/tmp/basedos-ota) and check it; prints its path, for install.
+#   check <payload>
+#             the menu's judgement of one payload (as list's lines).
 #
 # A payload carries the system layer, never stock's files, and not BasedOS's boot files either
 # (boot.scr and the initrd: setup installs them). It names the stock build its links into /stock
@@ -214,16 +216,20 @@ install_image() {
 	return 10
 }
 
+# judge <payload>: its line for the maintenance menu, <path>|<build>|<new, old or no>|<why not>.
+judge() {
+	evaluate "$1"; _r=$?
+	case $_r in
+	0) echo "$1|$EV_BUILD|new|" ;;
+	1) echo "$1|$EV_BUILD|old|" ;;
+	*) echo "$1|${EV_BUILD:-${1##*/}}|no|$EV_WHY" ;;
+	esac
+}
+
 # list: the maintenance menu's list of payloads on the card (changes nothing on it).
 list() {
 	for _p in "$CARD"/*.based; do
-		[ -f "$_p" ] || continue
-		evaluate "$_p"; _r=$?
-		case $_r in
-		0) echo "$_p|$EV_BUILD|new|" ;;
-		1) echo "$_p|$EV_BUILD|old|" ;;
-		*) echo "$_p|${EV_BUILD:-${_p##*/}}|no|$EV_WHY" ;;
-		esac
+		[ -f "$_p" ] && judge "$_p"
 	done
 }
 
@@ -265,7 +271,10 @@ status() {
 # GitHub pre-release) with an update for this device, from BasedOS's GitHub releases, fetched over curl
 # with the CA bundle (GitHub's certificate is checked) to the card root, checked against the
 # release's SHA256SUMS (else GitHub's own digest of the file), then installed as a picked one is.
+# The download goes to RAM (/tmp; /run is too small), not the card: no card is needed, and nothing
+# is left anywhere once the device restarts.
 REPO=theycallmeboxy/BasedOS
+OTA_DIR=/tmp/basedos-ota
 LATEST=/run/basedos/update-latest
 CURL="curl -fsSL --connect-timeout 20 --speed-limit 1024 --speed-time 60"
 
@@ -328,16 +337,18 @@ latest() {
 	log "latest $1 with an update: $_tag ($_name, $_size bytes, sha256 ${_sha:-unknown}); running $BASEDOS_BUILD: $_state"
 }
 
-# download: the release latest found, to the card root (as <file>.part until it checks out); prints
-# its path. 5: no card; 6: not enough room on it; 7: the download failed; 8: it didn't check out.
+# download: the release latest found, to $OTA_DIR (as <file>.part until it checks out); prints its
+# path. 6: not enough memory for it; 7: the download failed; 8: it didn't check out.
 download() {
 	IFS='|' read -r _tag _name _url _size _sha _state < "$LATEST" 2>/dev/null ||
 		{ log "download: run basedos-update latest first"; return 7; }
-	grep -q " $CARD " /proc/mounts || { log "download: no card on $CARD"; return 5; }
-	_free=$(df -k "$CARD" | awk 'END { print $4 + 0 }')
-	[ "$_free" -gt $(( _size / 1024 + 16384 )) ] ||
-		{ log "download: $_name needs $(( _size / 1048576 + 16 )) MiB on the card; it has $(( _free / 1024 )) MiB"; return 6; }
-	_dest=$CARD/$_name
+	rm -rf "$OTA_DIR"; mkdir -m 700 "$OTA_DIR" || { log "download: can't make $OTA_DIR"; return 7; }
+	# Room in /tmp, and the memory to hold it with 64 MiB to spare.
+	_free=$(df -k /tmp | awk 'END { print $4 + 0 }')
+	_mem=$(awk '$1 == "MemAvailable:" { print $2 + 0 }' /proc/meminfo)
+	[ "$_free" -gt $(( _size / 1024 + 16384 )) ] && [ "${_mem:-0}" -gt $(( _size / 1024 + 65536 )) ] ||
+		{ log "download: $_name needs $(( _size / 1048576 )) MiB of memory; /tmp has $(( _free / 1024 )) MiB, $(( ${_mem:-0} / 1024 )) MiB available"; return 6; }
+	_dest=$OTA_DIR/$_name
 	rm -f "$_dest.part"
 	log "downloading $_url to $_dest"
 	$CURL -o "$_dest.part" "$_url" 2>/run/basedos/curl.err & _p=$!
@@ -364,7 +375,7 @@ download() {
 	else
 		log "download: the release gives no sha256 for $_name; the update's own manifest is all that checks it"
 	fi
-	mv -f "$_dest.part" "$_dest" && sync || { rm -f "$_dest.part"; return 7; }
+	mv -f "$_dest.part" "$_dest" || { rm -f "$_dest.part"; return 7; }
 	log "downloaded $_dest"
 	echo "$_dest"
 }
@@ -373,9 +384,10 @@ case "${1:-}" in
 request) request ;;
 apply) apply ;;
 list) list ;;
+check) judge "${2:-}" ;;
 install) install "${2:-}" ;;
 status) status ;;
 latest) latest "${2:-}" ;;
 download) download ;;
-*) echo "usage: basedos-update request|apply|list|install <payload>|status|latest release|preview|download" >&2; exit 2 ;;
+*) echo "usage: basedos-update request|apply|list|install <payload>|check <payload>|status|latest release|preview|download" >&2; exit 2 ;;
 esac

@@ -183,3 +183,9 @@
 /usr/bin/hciattach
 /usr/bin/hciconfig
 /etc/bluetooth
+
+## maintenance mode's Download update: curl (its library is above) and the CA bundle it checks
+## GitHub's certificate against (libcurl's built-in default path), and jq for the release list
+/usr/bin/curl
+/etc/ssl/certs/ca-certificates.crt
+/usr/bin/jq

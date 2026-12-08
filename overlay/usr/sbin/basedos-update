@@ -4,8 +4,8 @@
 # install any *.bosupd at the card root (and reject what isn't theirs), and a card moves between them.
 #
 # An update is installed only when asked for: from the frontend (spruce's firmware update app on
-# BasedOS runs `basedos-update request`, then reboots) or from the maintenance menu ("Update").
-# A .based that's just on the card is left alone.
+# BasedOS runs `basedos-update request`, then reboots) or from the maintenance menu (Install
+# from SD card, or Install from OTA). A .based that's just on the card is left alone.
 #
 #   request   the frontend: install at the next boot (a mark in /data/update, used once).
 #   apply     install the first applicable payload (newer than the running one, not installed
@@ -17,6 +17,10 @@
 #             the maintenance menu: install that payload, older ones too (picked by hand), and
 #             reboot into it (as apply).
 #   status    what is installed, and what each payload on the card would do.
+#   latest release|preview
+#             the maintenance menu's Install from OTA: the newest release's (or preview's)
+#             update for this device on GitHub (below).
+#   download  then fetch it to the card root and check it; prints its path, for install.
 #
 # A payload carries the system layer, never stock's files, and not BasedOS's boot files either
 # (boot.scr and the initrd: setup installs them). It names the stock build its links into /stock
@@ -257,11 +261,121 @@ status() {
 	[ -n "$_any" ] || echo "no .based at the root of the card"
 }
 
+# Maintenance mode's Update BasedOS, Install from OTA: the newest release or the newest preview (a
+# GitHub pre-release) with an update for this device, from BasedOS's GitHub releases, fetched over curl
+# with the CA bundle (GitHub's certificate is checked) to the card root, checked against the
+# release's SHA256SUMS (else GitHub's own digest of the file), then installed as a picked one is.
+REPO=theycallmeboxy/BasedOS
+LATEST=/run/basedos/update-latest
+CURL="curl -fsSL --connect-timeout 20 --speed-limit 1024 --speed-time 60"
+
+# The certificate check needs the clock right. The clock chip normally has it (stock and
+# frontends set it); one that has lost it reads as a year before BasedOS existed: set it once from
+# the network then.
+clock_ok() {
+	[ "$(date +%Y)" -ge 2026 ] && return 0
+	log "the clock says $(date -u); setting it from the network for the certificate check"
+	timeout 15 ntpd -n -q -p pool.ntp.org >/dev/null 2>&1
+	[ "$(date +%Y)" -ge 2026 ] || { log "couldn't set the clock; GitHub's certificate won't check"; return 1; }
+}
+
+# release_base <build>: the release a build comes from (v0.0.1-pre.9-9-g62e8ebf-dirty-202612071937
+# -> 0.0.1-pre.9); a development build is past it.
+release_base() { echo "${1#v}" | sed 's/-[0-9]*-g[0-9a-f]*.*$//; s/-dirty.*$//; s/^unknown$//'; }
+
+# latest <release|preview>: one line, <tag>|<file>|<url>|<size>|<sha256>|<new or old> (old: not
+# newer than what's running), also kept in $LATEST for download. 3: GitHub couldn't be read; 4: no
+# release (or preview) has an update for this device.
+latest() {
+	rm -f "$LATEST"
+	case "${1:-}" in
+	release) _pr=false ;;
+	preview) _pr=true ;;
+	*) echo "usage: basedos-update latest release|preview" >&2; return 2 ;;
+	esac
+	clock_ok
+	_j=/run/basedos/releases.json
+	if ! $CURL -m 30 -H 'Accept: application/vnd.github+json' -o "$_j" \
+		"https://api.github.com/repos/$REPO/releases?per_page=20" 2>/run/basedos/curl.err; then
+		log "can't read BasedOS's releases from GitHub: $(tail -1 /run/basedos/curl.err)"
+		rm -f "$_j"; return 3
+	fi
+	_pre="basedos-$BASEDOS_TARGET-"
+	_r=$(jq -c --arg p "$_pre" --argjson pr $_pr '[.[] | select(.draft | not) | select(.prerelease == $pr)
+		| select(any(.assets[]?; .name | startswith($p) and endswith(".based")))] | first // empty' "$_j" 2>/dev/null)
+	rm -f "$_j"
+	[ -n "$_r" ] || { log "no BasedOS $1 has an update for $BASEDOS_TARGET"; return 4; }
+	_tag=$(echo "$_r" | jq -r '.tag_name // empty')
+	_a=$(echo "$_r" | jq -c --arg p "$_pre" '[.assets[] | select(.name | startswith($p) and endswith(".based"))] | first')
+	_name=$(echo "$_a" | jq -r '.name') _url=$(echo "$_a" | jq -r '.browser_download_url')
+	_size=$(echo "$_a" | jq -r '.size') _sha=$(echo "$_a" | jq -r '.digest // empty' | sed -n 's/^sha256://p')
+	_sums=$(echo "$_r" | jq -r '[.assets[]? | select(.name == "SHA256SUMS")] | first | .browser_download_url // empty')
+	# The release's own list first (it's what release.sh signs off on), else GitHub's digest.
+	if [ -n "$_sums" ] && $CURL -m 30 -o /run/basedos/SHA256SUMS "$_sums" 2>/dev/null; then
+		_s=$(awk -v n="$_name" '$2 == n || $2 == "*" n { print $1; exit }' /run/basedos/SHA256SUMS)
+		[ -n "$_s" ] && _sha=$_s
+	fi
+	rm -f /run/basedos/SHA256SUMS
+	# What came from the network is checked before it names a file on the card or a URL.
+	case "$_name" in "$_pre"*.based) ;; *) log "release $_tag: odd update file name '$_name'"; return 4 ;; esac
+	case "$_name$_tag" in */*|*'|'*) log "release $_tag: odd update file name '$_name'"; return 4 ;; esac
+	case "$_url" in "https://github.com/$REPO/releases/download/"*) ;; *) log "release $_tag: unexpected URL $_url"; return 4 ;; esac
+	case "$_size" in ''|*[!0-9]*) _size=0 ;; esac
+	case "$_sha" in [0-9a-f][0-9a-f][0-9a-f][0-9a-f]*) ;; *) _sha="" ;; esac
+	_state=old
+	version_newer "${_tag#v}" "$(release_base "${BASEDOS_BUILD:-}")" && _state=new
+	echo "$_tag|$_name|$_url|$_size|$_sha|$_state" | tee "$LATEST"
+	log "latest $1 with an update: $_tag ($_name, $_size bytes, sha256 ${_sha:-unknown}); running $BASEDOS_BUILD: $_state"
+}
+
+# download: the release latest found, to the card root (as <file>.part until it checks out); prints
+# its path. 5: no card; 6: not enough room on it; 7: the download failed; 8: it didn't check out.
+download() {
+	IFS='|' read -r _tag _name _url _size _sha _state < "$LATEST" 2>/dev/null ||
+		{ log "download: run basedos-update latest first"; return 7; }
+	grep -q " $CARD " /proc/mounts || { log "download: no card on $CARD"; return 5; }
+	_free=$(df -k "$CARD" | awk 'END { print $4 + 0 }')
+	[ "$_free" -gt $(( _size / 1024 + 16384 )) ] ||
+		{ log "download: $_name needs $(( _size / 1048576 + 16 )) MiB on the card; it has $(( _free / 1024 )) MiB"; return 6; }
+	_dest=$CARD/$_name
+	rm -f "$_dest.part"
+	log "downloading $_url to $_dest"
+	$CURL -o "$_dest.part" "$_url" 2>/run/basedos/curl.err & _p=$!
+	_mb=$(( (_size + 524287) / 1048576 )) _was=""
+	while kill -0 $_p 2>/dev/null; do
+		_got=$(size_of "$_dest.part")
+		if [ "$_size" -gt 0 ]; then _st="Downloading $_tag: $(( ${_got:-0} * 100 / _size )) % of $_mb MB"
+		else _st="Downloading $_tag: $(( ${_got:-0} / 1048576 )) MB"; fi
+		[ "$_st" = "$_was" ] || { splash "$_st"; _was=$_st; }
+		sleep 0.5
+	done
+	if ! wait $_p; then
+		log "download failed: $(tail -1 /run/basedos/curl.err)"
+		rm -f "$_dest.part"; return 7
+	fi
+	splash "Checking the download..."
+	_got=$(size_of "$_dest.part")
+	if [ "$_size" -gt 0 ] && [ "$_got" != "$_size" ]; then
+		log "download: got $_got bytes of $_size"; rm -f "$_dest.part"; return 8
+	fi
+	if [ -n "$_sha" ]; then
+		[ "$(sha256sum "$_dest.part" | cut -d' ' -f1)" = "$_sha" ] ||
+			{ log "download: $_name doesn't match its sha256 $_sha"; rm -f "$_dest.part"; return 8; }
+	else
+		log "download: the release gives no sha256 for $_name; the update's own manifest is all that checks it"
+	fi
+	mv -f "$_dest.part" "$_dest" && sync || { rm -f "$_dest.part"; return 7; }
+	log "downloaded $_dest"
+	echo "$_dest"
+}
+
 case "${1:-}" in
 request) request ;;
 apply) apply ;;
 list) list ;;
 install) install "${2:-}" ;;
 status) status ;;
-*) echo "usage: basedos-update request|apply|list|install <payload>|status" >&2; exit 2 ;;
+latest) latest "${2:-}" ;;
+download) download ;;
+*) echo "usage: basedos-update request|apply|list|install <payload>|status|latest release|preview|download" >&2; exit 2 ;;
 esac

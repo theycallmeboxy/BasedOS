@@ -130,3 +130,10 @@ BR2_PACKAGE_BLUEZ5_UTILS_TOOLS=y
 BR2_PACKAGE_BLUEZ5_UTILS_PLUGINS_AUDIO=y
 BR2_PACKAGE_BLUEZ5_UTILS_PLUGINS_HID=y
 BR2_PACKAGE_PULSEAUDIO=y
+
+# Maintenance mode's Download update (basedos-update latest/download): curl over OpenSSL (the
+# library is above) with Mozilla's CA bundle, so GitHub's certificate is checked (BusyBox's wget
+# doesn't check one), and jq for GitHub's release list.
+BR2_PACKAGE_LIBCURL_CURL=y
+BR2_PACKAGE_CA_CERTIFICATES=y
+BR2_PACKAGE_JQ=y

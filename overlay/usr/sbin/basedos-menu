@@ -11,7 +11,7 @@ UP=$(button_code up) DOWN=$(button_code down) A=$(button_code a) B=$(button_code
 X=$(button_code x) Y=$(button_code y)
 TAB=$(printf '\t')
 ITEMS="stock-once|Boot Stock OS
-update|Install update
+updates|Update BasedOS
 disable|Disable BasedOS
 uninstall|Uninstall BasedOS
 reboot|Restart
@@ -123,6 +123,114 @@ confirm() {
 	done
 }
 
+# notice <title> <line>...: a result on a screen of its own, there until a button is pressed.
+notice() {
+	_t=$1; shift
+	listen
+	{ echo "!$_t"; printf '%s\n' "$@"; } > "$SPLASH_INFO"
+	splash "Press any button to go back"
+	_k=""
+	while [ -z "$_k" ]; do
+		read -r -t 1 _k <&5 || kill -0 "$KW" 2>/dev/null || return 0
+	done
+}
+
+# installing <build> <path>: install a .based that's on the card, judged as a picked one is
+# (refused for another stock build or a too-old install). Doesn't return once it's installed.
+installing() {
+	_line=$(basedos-update list 2>/dev/null | grep -F "$2|" | head -1)
+	_r=${_line#*|} _r=${_r#*|} _k=${_r%%|*} _w=${_r#*|}
+	[ "$_k" = no ] && { notice "CAN'T INSTALL" "$1" "" "Not installable: $_w."; return; }
+	{ echo "!INSTALLING"; echo "$1"; echo ""; echo "Keep the device on until it restarts."; } > "$SPLASH_INFO"
+	splash "Installing $1..."
+	basedos-update install "$2"
+	[ $? -eq 10 ] && while :; do sleep 3600; done   # installed; the reboot is under way
+	notice "INSTALL FAILED" "BasedOS is unchanged." "" "/data/basedos.log says why."
+}
+
+# sd_install: a .based on the card, picked by hand (older ones too): the way without Wi-Fi.
+sd_install() {
+	QUIET=1 /usr/sbin/mount-frontend >/dev/null 2>&1 ||
+		{ notice "NO SD CARD" "Insert the SD card with the update on it."; return; }
+	_list=$(basedos-update list 2>/dev/null)
+	[ -n "$_list" ] || { notice "NO UPDATE ON THE SD CARD" "There are no .based update files" "on the root of the SD card." "" \
+		"Copy basedos-gkd350hultra-<version>.based" "from a BasedOS release there."; return; }
+	_labels=$(echo "$_list" | while IFS='|' read -r _p _b _k _w; do
+		case "$_k" in
+		new) echo "$_b" ;;
+		old) echo "$_b  (older or installed before)" ;;
+		*) echo "$_b  (can't install)" ;;
+		esac
+	done)
+	# One label a line, taken as they are: split on newlines only, and no globbing (a build
+	# name is card data; a * in it would add labels and shift the choice off its file).
+	_old_ifs=$IFS; IFS='
+'
+	set -f
+	# shellcheck disable=SC2086
+	pick "INSTALL FROM SD CARD" "Installed now: $BASEDOS_BUILD" "" - $_labels; _rc=$?
+	set +f; IFS=$_old_ifs
+	[ $_rc -eq 0 ] || return
+	_line=$(echo "$_list" | sed -n "${PICKED}p")
+	_p=${_line%%|*} _r=${_line#*|} _b=${_r%%|*} _r=${_r#*|} _k=${_r%%|*} _w=${_r#*|}
+	[ "$_k" = no ] && { notice "CAN'T INSTALL" "$_b" "" "Not installable: $_w."; return; }
+	confirm "Install $_b?" "It replaces $BASEDOS_BUILD, and the device restarts." \
+		"If it won't start, stock starts instead. Run setup there to repair BasedOS." || return
+	installing "$_b" "$_p"
+}
+
+# ota_install <release|preview>: the newest release's (or preview's) update for this device,
+# downloaded from GitHub over the Wi-Fi to the card, then installed.
+ota_install() {
+	[ -s /run/basedos/wifi-ip ] || { notice "NO WI-FI" "Maintenance mode isn't on Wi-Fi (yet)." "" \
+		"It joins the network in the card's basedos.conf," "else the one the stock OS used last."; return; }
+	QUIET=1 /usr/sbin/mount-frontend >/dev/null 2>&1 ||
+		{ notice "NO SD CARD" "The update downloads to the SD card." "Insert one and try again."; return; }
+	{ echo "!INSTALL FROM OTA"; echo "Installed now: $BASEDOS_BUILD"; } > "$SPLASH_INFO"
+	splash "Checking for the latest $1..."
+	_line=$(basedos-update latest "$1"); _rc=$?
+	case $_rc in
+	0) ;;
+	3) notice "CAN'T REACH GITHUB" "Check the Wi-Fi and try again."; return ;;
+	4) notice "NO $(echo "$1" | tr a-z A-Z) YET" "No BasedOS $1 has an update" "for this device yet."; return ;;
+	*) notice "CAN'T CHECK FOR UPDATES" "/data/basedos.log says why."; return ;;
+	esac
+	# <tag>|<file>|<url>|<size>|<sha256>|<new or old>
+	_tag=${_line%%|*} _r=${_line#*|} _f=${_r%%|*} _r=${_r#*|} _r=${_r#*|} _size=${_r%%|*}
+	_state=${_line##*|}
+	case "$_size" in ''|*[!0-9]*) _size=0 ;; esac
+	[ "$_state" = new ] || { notice "UP TO DATE" "The latest $1 is $_tag." "Installed now: $BASEDOS_BUILD"; return; }
+	_mb=$(( (_size + 524287) / 1048576 ))
+	confirm "Install $_tag?" "Downloads $_mb MB to the SD card, then replaces" "$BASEDOS_BUILD, and the device restarts." \
+		"If it won't start, stock starts instead. Run setup there to repair BasedOS." || return
+	{ echo "!INSTALL FROM OTA"; echo "$_f"; echo ""; echo "Keep the device on until it restarts."; } > "$SPLASH_INFO"
+	splash "Downloading $_tag..."
+	_p=$(basedos-update download); _rc=$?
+	case $_rc in
+	0) ;;
+	5) notice "NO SD CARD" "The update downloads to the SD card." "Insert one and try again."; return ;;
+	6) notice "SD CARD FULL" "The update needs $_mb MB free on the SD card."; return ;;
+	8) notice "DOWNLOAD DAMAGED" "It didn't match its checksum and was deleted." "Try again."; return ;;
+	*) notice "DOWNLOAD FAILED" "Check the Wi-Fi and try again."; return ;;
+	esac
+	installing "$_tag" "$_p"
+}
+
+# updates: the Update BasedOS submenu, until B.
+updates() {
+	[ -f /run/basedos/data-ok ] || { notice "CAN'T UPDATE" "The settings storage is unavailable."; return; }
+	while :; do
+		listen
+		pick "UPDATE BASEDOS" "Installed now: $BASEDOS_BUILD" "" - \
+			"Install from SD card" "Install from OTA (release)" "Install from OTA (preview)" || return
+		case $PICKED in
+		1) sd_install ;;
+		2) ota_install release ;;
+		3) ota_install preview ;;
+		esac
+	done
+}
+
 # run <choice>: does it; on a failure, MSG says so under the menu (basedos-boot changes nothing
 # that boots unless every step before the switch worked, and logs why in /data/basedos.log).
 MSG=""
@@ -135,37 +243,7 @@ run() {
 		draw "Starting stock..."
 		basedos-boot stock-once --reboot && while :; do sleep 3600; done
 		MSG="Couldn't start stock." ;;
-	update)
-		# A .based on the card, picked by hand (older ones too).
-		[ -f /run/basedos/data-ok ] || { MSG="Can't update: settings storage unavailable."; return; }
-		QUIET=1 /usr/sbin/mount-frontend >/dev/null 2>&1
-		_list=$(basedos-update list 2>/dev/null)
-		[ -n "$_list" ] || { MSG="No update on the SD card."; return; }
-		_labels=$(echo "$_list" | while IFS='|' read -r _p _b _k _w; do
-			case "$_k" in
-			new) echo "$_b" ;;
-			old) echo "$_b  (older or installed before)" ;;
-			*) echo "$_b  (can't install: $_w)" ;;
-			esac
-		done)
-		# One label a line, taken as they are: split on newlines only, and no globbing (a build
-		# name is card data; a * in it would add labels and shift the choice off its file).
-		_old_ifs=$IFS; IFS='
-'
-		set -f
-		# shellcheck disable=SC2086
-		pick "Install which update?" "Installed now: $BASEDOS_BUILD" "" - $_labels; _rc=$?
-		set +f; IFS=$_old_ifs
-		[ $_rc -eq 0 ] || return
-		_line=$(echo "$_list" | sed -n "${PICKED}p")
-		_p=${_line%%|*} _r=${_line#*|} _b=${_r%%|*} _r=${_r#*|} _k=${_r%%|*} _w=${_r#*|}
-		[ "$_k" = no ] && { MSG="$_b can't be installed: $_w."; return; }
-		confirm "Install $_b?" "It replaces $BASEDOS_BUILD, and the device restarts." \
-			"If it won't start, stock starts instead. Run setup there to repair BasedOS." || return
-		draw "Installing $_b..."
-		basedos-update install "$_p"
-		[ $? -eq 10 ] && while :; do sleep 3600; done   # installed; the reboot is under way
-		MSG="Install failed. BasedOS is unchanged." ;;
+	updates) updates ;;
 	disable)
 		confirm "Disable BasedOS?" "The device boots stock instead of BasedOS." "BasedOS stays installed." \
 			"To start it again: Ports > BasedOS Manager > Enable BasedOS." || return

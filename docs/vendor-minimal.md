@@ -9,7 +9,7 @@
 Goal (decided 2026-11-19): the vendor layer holds only what can't be BasedOS's own, the closed
 GPU drivers, the Wi-Fi and Bluetooth firmware and the stock kernel's modules, and so changes only
 when GKD ships a new kernel or GPU driver. Everything else becomes part of the system layer, built
-by BasedOS from source, carried by `.bosupd` updates and publishable.
+by BasedOS from source, carried by `.based` updates and publishable.
 
 This is the inventory (phase 1). Phase 2 builds the replacements; phase 3 verifies them.
 
@@ -74,7 +74,9 @@ newer), as a `br2-external` tree in this repo. Packages are Buildroot's names.
 Also from the same build, for PortMaster's ports (the list of 2026-11-19): `libgomp` (toolchain),
 `luajit`, `enet`, `json-c`, `libevdev`, `speexdsp`, `libusb`, `sdl12-compat`, `libcurl`,
 `fluidsynth`, `libxml2`, `harfbuzz`, `libjpeg-turbo`, `tiff`; and the commands `taskset`
-(`util-linux`), `stdbuf` (`coreutils`), `getconf` and `iconv` (glibc), `file`, `zstd`.
+(`util-linux`), `stdbuf` (`coreutils`), `getconf` and `iconv` (glibc), `file`, `zstd`. For the
+maintenance menu's Install from OTA (2026-12-08): the `curl` command (`libcurl`'s), Mozilla's CA
+bundle (`ca-certificates`) and `jq`.
 
 BasedOS's own builds stay as they are or move into the same tree: SDL2 with its patches and
 librga (`tools/sdl2`), bash (`tools/bash`), BusyBox (Alpine's static build today).
@@ -97,7 +99,7 @@ BasedOS): `libpython3.10`, `libbsd`, `libcrypto.so.1.1`, `libffi.so.8`, Samba's 
 
 - glibc and the C++ runtime are under every program: a build that breaks them breaks the system.
   The boot counter falls back to stock after three failed starts; test on the unit before a
-  `.bosupd`.
+  `.based`.
 - The closed Mali driver against a newer glibc and libstdc++: its headers ask for nothing newer
   than glibc 2.28 and no versioned C++ symbols, so this is expected to work; it is checked first
   (menu, a GLES game, Vulkan through DSperate).
@@ -112,5 +114,5 @@ BasedOS): `libpython3.10`, `libbsd`, `libcrypto.so.1.1`, `libffi.so.8`, Samba's 
    its output into the system layer; `manifest/harvest.list` shrinks to the table above; the
    build's existing checks (no stock file in the system layer, every library resolved) stay.
 3. On the unit: boot, the menu, a GLES game, Vulkan (DSperate), Wi-Fi in spruce and in maintenance
-   mode, audio and the DAC volume after sleep, sleep and wake, an update from a `.bosupd`,
+   mode, audio and the DAC volume after sleep, sleep and wake, an update from a `.based`,
    PortMaster and a port; `needs-check.py` against the card.

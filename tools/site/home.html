@@ -1,45 +1,40 @@
 <section class="hero">
-  <figure class="device" aria-label="BasedOS's boot screen, as the 350H Ultra shows it">
-    <div class="glass">
-      <div class="g-mark">{{wordmark}}</div>
-      <div class="g-rule"></div>
-      <span class="g-key g-select">Maintenance</span>
-      <span class="g-key g-start">Boot Stock OS</span>
-      <span class="g-status" data-cycle="Checking the SD card...|SD card ready|Starting spruce...">Starting spruce...</span>
-    </div>
-    <span class="hw hw-select" aria-hidden="true"></span>
-    <span class="hw hw-start" aria-hidden="true"></span>
-    <figcaption>The boot screen. Hold the button beside a label while it's up.</figcaption>
-  </figure>
   <div class="pitch">
-    <h1>Your SD card, four seconds from power&nbsp;on.</h1>
-    <p class="lede">BasedOS is a small base OS for the GKD 350H Ultra. It lives on the built-in
-    storage next to the stock firmware, and its one job is to start
-    <a href="spruce.html">spruce</a> from your SD card, quickly and the same way
-    every time.</p>
-    <p class="go"><a class="cta" href="guide.html">Read the guide</a>
-    <a class="cta quiet" href="{{releases}}">Releases</a></p>
+    <h1>A custom frontend base OS that lives on your GKD 350H Ultra's eMMC.</h1>
+    <p class="lede">BasedOS installs alongside the stock OS as-is instead of replacing it: no new
+    partitions, all stock assets are used in place, and booting the stock OS is one button press
+    away. <a href="how-it-works.html">Learn more about how BasedOS works.</a></p>
   </div>
 </section>
 
-<h2 id="what-you-get">What you get</h2>
+<aside class="note"><span class="bang" aria-hidden="true">!</span><div><p><strong>Pre-release.</strong>
+BasedOS is early and changes often. Read <a href="guide.html#recovery">Recovery</a> before you start,
+and keep the recovery card somewhere safe.</p></div></aside>
+
+<aside class="note"><span class="bang" aria-hidden="true">!</span><div><p><strong>AI Disclaimer:</strong> Yes.</p></div></aside>
+
+<h2 id="features">Features</h2>
+
+<h3 id="basedos">BasedOS</h3>
 <ul class="checks">
-  <li>spruce's menu about 4 s after you press power.</li>
-  <li>Your spruce card stays an ordinary spruce card, so it still works in your other spruce devices.</li>
-  <li>Stock stays installed beside it. Hold Start at power-on for stock this once, or switch for good from stock's Ports.</li>
-  <li>A recovery card that puts the built-in storage back as it was, with no PC.</li>
-  <li>Nothing vendor-made in BasedOS: it uses your device's own stock firmware, in place, and never copies it.</li>
+  <li>Fast booting and flexible base OS for custom frontends</li>
+  <li>Fully resides on the eMMC to keep portable SD cards portable (🌲❤️)</li>
+  <li>Dual boot with the stock OS by holding Start while powering on</li>
+  <li>Hold Select while booting to access a fully featured maintenance menu (access BasedOS SSH, boot the stock OS, update BasedOS from the SD card or over Wi-Fi, disable or uninstall BasedOS, etc.)</li>
+  <li>Two install paths: from a computer via SSH, or with an SD card</li>
+  <li>Install tool to create a recovery SD card backing up your full eMMC</li>
+  <li>Universal escape hatch hotkey (Volume Up + Volume Down for 3 seconds) to force a clean shutdown from any screen in any frontend</li>
 </ul>
 
-<h2 id="getting-started">Getting started</h2>
-<ol class="steps">
-  <li>Check the guide's <a href="guide.html#what-you-need">What you need</a>: the stock build, a spare SD card, a card for the recovery card.</li>
-  <li>Download the setup card zip from a <a href="{{releases}}">release</a> and unpack it onto a spare SD card.</li>
-  <li>Power on into stock with that card in, and open <b>Ports &gt; BasedOS</b>.</li>
-  <li>Choose <b>Install BasedOS</b>, and make the recovery card when it offers.</li>
-  <li>Put your spruce card in and power on.</li>
-</ol>
+<h3 id="frontends">Supported frontends</h3>
+<p class="fine">Unofficial forks are not supported by their upstream development teams. For help,
+use the support guidance from the fork's owner instead.</p>
+<ul class="checks">
+  <li>spruce (<a href="https://github.com/theycallmeboxy/spruceOS/releases">unofficial fork</a>)</li>
+  <li>NextUI (<a href="https://github.com/theycallmeboxy/NextUI/releases">unofficial fork</a>)</li>
+</ul>
 
-<aside class="note"><span class="bang" aria-hidden="true">!</span><div><p><strong>Pre-release.</strong>
-BasedOS is early and changes often. Read <a href="recovery.html">Recovery</a> before you start,
-and keep the recovery card somewhere safe.</p></div></aside>
+<h2 id="quick-start">Quick start</h2>
+<p>SSH into your 350H Ultra and run:</p>
+<pre><code>curl -fsSL -o /tmp/basedos-setup.sh {{releases}}/latest/download/basedos-setup.sh &amp;&amp; sh /tmp/basedos-setup.sh</code></pre>
+<p>Need more than that? See the <a href="guide.html">User Guide</a>.</p>

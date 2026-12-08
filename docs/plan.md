@@ -9,8 +9,8 @@ by `basedos-setup` (power to spruce's menu in about 4 s, boot-time.md). Checked 
   slots were dropped 2026-11-21: their fallback only covered a layer that verified but didn't
   start, which stock now catches, and setup's Repair puts a release back from stock); with
   BasedOS's files unloadable, the boot script hands over to stock's own.
-- Updates: a `.bosupd` at the card root, from spruce's BaseOS updater or the maintenance menu,
-  written beside the running layer as `rootfs.new` and put in place by the initrd at the restart
+- Updates: a `.based` at the card root, from spruce's BaseOS updater or the maintenance menu's
+  Update BasedOS (from the card, or downloaded from GitHub's releases over Wi-Fi), written beside the running layer as `rootfs.new` and put in place by the initrd at the restart
   (`basedos-update`). The boot script is not in a payload.
 - Leaving BasedOS (`basedos-boot`, the maintenance menu, Start held at power-on): stock once,
   disable BasedOS (stock boots; BasedOS's menu in stock's Ports turns it back on, and has
@@ -62,7 +62,7 @@ BasedOS is installed **next to stock on the eMMC**, and uses **stock's own files
   it sets the panel to 60 Hz with `fdt set` on the loaded device tree, never changing stock's
   file), its initrd, the system layer, its tools. The boot script and the initrd are its
   **boot files**: they put an update in place and count failed boots, so a bad one would stop
-  every start, and only setup (or a developer update) installs them. A `.bosupd` carries the system
+  every start, and only setup (or a developer update) installs them. A `.based` carries the system
   layer only, and names the stock build it's made for and the initrd interface it needs (the
   initrd's `ABI`, in its image name; a system layer's `usr/share/basedos/needs-initrd`): a
   device whose initrd is older refuses it, and the initrd itself won't use such a layer.
@@ -97,12 +97,12 @@ BasedOS is installed **next to stock on the eMMC**, and uses **stock's own files
 | Card mount | `/mnt/SDCARD` is the real mount. `/mnt/sdcard` is a symlink to it. | my355; spruce's own path |
 | Card choice | The SD slot (`mmcblk1p1`). vfat, then exFAT. Run `fsck.fat -a` on failure. | h700 |
 | Entry points, first match wins | `System/frontend`, `System/launch_frontend.sh`, `spruce/scripts/runtime.sh`, `.tmp_update/updater` (spruce cards carry a Miyoo `.tmp_update` too, so spruce comes first) | h700 (spruce path), my355 (updater) |
-| Environment | Every key in `/etc/baseos-release` is exported to the frontend. | h700 |
-| `/etc/baseos-release` | `BASEOS=1`, `BASEOS_NAME=BasedOS`, `BASEOS_PLATFORM=rk3576`, `BASEOS_TARGET=gkd350hultra`, `BASEOS_DEVICE=gkd350hultra`, `BASEOS_MODEL="GKD 350H Ultra"`, `BASEOS_MODEL_STRING=GKD350HUltra`, `BASEOS_PANEL_ROTATION_CCW=270` (to verify), `BASEOS_WIFI=true`, `BASEOS_BLUETOOTH=false`, `BASEOS_VERSION`, `BASEOS_BUILD` | union of both |
+| Environment | Every key in `/etc/basedos-release` is exported to the frontend. | h700 |
+| `/etc/basedos-release` | `BASEDOS_NAME=BasedOS`, `BASEDOS_PLATFORM=rk3576`, `BASEDOS_TARGET=gkd350hultra`, `BASEDOS_DEVICE=gkd350hultra`, `BASEDOS_MODEL="GKD 350H Ultra"`, `BASEDOS_MODEL_STRING=GKD350HUltra`, `BASEDOS_PANEL_ROTATION_CCW=270` (to verify), `BASEDOS_WIFI=true`, `BASEDOS_BLUETOOTH=false`, `BASEDOS_VERSION`, `BASEDOS_BUILD` | union of both, under BasedOS's own name (2026-12-06, as FlipBase renamed baseos-my355's to `/etc/flipbase-release`) |
 | `/etc/os-release` | `ID=basedos`, `NAME="BasedOS"` | both |
 | Init | BusyBox init: `rcS` sysinit, `frontend-session` respawn, `rcK` shutdown. No udev at boot; devtmpfs only (`basedos-udev` runs eudev's udevd for the length of a PortMaster Weston port, whose libinput needs its database). | both |
 | Writable state | `/data` on p2 (ext4): keys, logs, machine-id, update state. tmpfs `/run`, `/tmp`, `/var`. Root is read-only. | my355 |
-| Updates | `baseos-gkd350hultra-<ver>.bosupd` at the card root, `format=basedos-update/1`: a tar of `manifest` and the system layer (`tools/mkupdate.py`; `basedos-update` installs it as `rootfs.new` when asked, at boot after spruce's updater requests it or from the maintenance menu, and the initrd puts it in place at the restart) | my355's name and manifest style (spruce looks for `baseos-<target>-*.bosupd`); the format is BasedOS's own (one system image, no slots) |
+| Updates | `basedos-gkd350hultra-<ver>.based` at the card root, `format=basedos-update/1`: a tar of `manifest` and the system layer (`tools/mkupdate.py`; `basedos-update` installs it as `rootfs.new` when asked, at boot after spruce's updater requests it or from the maintenance menu's Update BasedOS, which can also download it from GitHub's releases, and the initrd puts it in place at the restart) | my355's name and manifest style under BasedOS's own prefix, as FlipBase's `flipbase-<target>-*.based`; the format is BasedOS's own (one system image, no slots) |
 | Logs | `/data/basedos.log` (mirroring to the card is not done yet) | both |
 
 ## eMMC layout
@@ -151,7 +151,7 @@ same way, with Disable and Enable in its menu too.
    uninstall or stock-once there), puts an installed update (`rootfs.new`) in place, loop-mounts the system
    layer as the root and stock's `SYSTEM` at its `/stock`, checks that stock is the build the layer
    was made for (falling back to stock's own `/init`), then `switch_root`s and execs `/sbin/init`.
-3. BusyBox init runs `rcS`: proc/sys/devpts and the `/dev` links, the boot screen, the clock, `/data` (checked, then mounted from p2), a first try at the card, then the Wi-Fi driver and the shutdown-key watcher in the background. Joining Wi-Fi is the frontend's; BasedOS's own starts only in maintenance mode. A frontend that keeps failing stops BasedOS there: what it left running is stopped, and the screen offers the boot keys (maintenance, stock) and the volume-key power-off, with no Wi-Fi or SSH of BasedOS's own. SSH too, except for the frontends that bring none (`frontend-ssh.conf`: NextUI's updater): for those, `frontend-session` starts BasedOS's sshd before the frontend, as on the other BaseOS hosts. Before every frontend it applies the card's `baseos.conf` (`basedos-config`: root's password, default `root`, and the hostname); maintenance mode's Wi-Fi joins one network: the one there (`wifi_ssid`, `wifi_password`), or without one, the network stock connected to last (its saved networks, read in place, newest `Modified=`). spruce runs its own dropbear and locks root in its copy of the accounts, so its only login is the one it shows (spruce / happygaming).
+3. BusyBox init runs `rcS`: proc/sys/devpts and the `/dev` links, the boot screen, the clock, `/data` (checked, then mounted from p2), a first try at the card, then the Wi-Fi driver and the shutdown-key watcher in the background. Joining Wi-Fi is the frontend's; BasedOS's own starts only in maintenance mode. A frontend that keeps failing stops BasedOS there: what it left running is stopped, and the screen offers the boot keys (maintenance, stock) and the volume-key power-off, with no Wi-Fi or SSH of BasedOS's own. SSH too, except for the frontends that bring none (`frontend-ssh.conf`: NextUI's updater): for those, `frontend-session` starts BasedOS's sshd before the frontend, as on the other BaseOS hosts. Before every frontend it applies the card's `basedos.conf` (`basedos-config`: root's password, default `root`, and the hostname); maintenance mode's Wi-Fi joins one network: the one there (`wifi_ssid`, `wifi_password`), or without one, the network stock connected to last (its saved networks, read in place, newest `Modified=`). spruce runs its own dropbear and locks root in its copy of the accounts, so its only login is the one it shows (spruce / happygaming).
 4. `frontend-session` (respawned) mounts the card (retrying until it's probed), installs a requested update once a boot (`basedos-update apply`: installed, then straight to a reboot), then runs the frontend probe. With no card or frontend, it shows a splash and retries. The panel shows the framebuffer again whenever the frontend lets go of the display (spruce clears it after its menu's first exit), so once the frontend's first frame is up, the boot screen behind it is redrawn as "Intermission..." alone in the middle (`basedos-splash --centre`), and what shows through looks meant. What's on the panel is read from the DRM state in debugfs, mounted for the wait only: opening the display device to ask would make BasedOS the display's owner while no program is.
 
 ## Rootfs
@@ -162,27 +162,27 @@ in the build container on any Linux host, `tools/container/`; both have `mksquas
 1. **A skeleton and BusyBox:** Alpine's `busybox-static` (aarch64), the same as my355.
 2. **BasedOS's userland:** built from source by Buildroot (`manifest/base.list`; vendor-minimal.md), plus SDL2 with librga, bash and the 32-bit libraries for PortMaster's ports.
 3. **The links into `/stock`:** for each file `manifest/harvest.list` takes from stock (and the libraries those need that BasedOS doesn't have: a Python closure check, ELF `DT_NEEDED` against `SONAME`s, as my355 does), a link to its place in stock's `SYSTEM`; stock's own links among them are kept as they are. The build harvests those files only as a build-time view, for its checks; `usr/share/basedos/stock-links` lists them.
-4. **The BasedOS overlay:** `/init`, inittab, `rcS`, `rcK`, `frontend-session`, `mount-frontend`, `baseos-release`, profile, fstab.
+4. **The BasedOS overlay:** `/init`, inittab, `rcS`, `rcK`, `frontend-session`, `mount-frontend`, `basedos-release`, profile, fstab.
 
 The build fails if a stock file is in the system layer. `prepare-stock` checks the stock build the PC build reads against known fingerprints (`c8ed06c` for now). `out/release.info` records the stock build (`STOCK_BUILD_ID`) and the SHA-256 of stock's kernel, DTBs and `SYSTEM`, which setup checks on the device.
 
 ## Install paths
 
 - **Users:** `tools/basedos-setup.sh`, run on the device under stock over SSH (user-guide.md, "Setup on the device"); it downloads its release from GitHub. What it offers depends on what it finds: install BasedOS on the eMMC, or repair or uninstall it, or remove what an unfinished install or uninstall left (a recovery card first is recommended and offered), and always making a recovery card (recovery.md). Nothing of stock's is published or copied.
-- **Developer:** build on the PC (`tools/wsl/build.sh` in WSL, or `tools/container/run.sh tools/wsl/build.sh` on any Linux host), then run `tools/install-dev.sh` on the device under stock, over SSH. Later builds go in with `tools/dev/update-basedos.sh` from BasedOS, or as a `.bosupd`.
+- **Developer:** build on the PC (`tools/wsl/build.sh` in WSL, or `tools/container/run.sh tools/wsl/build.sh` on any Linux host), then run `tools/install-dev.sh` on the device under stock, over SSH. Later builds go in with `tools/dev/update-basedos.sh` from BasedOS, or as a `.based`.
 
 ## Versions
 
 - **v0 (done 2026-11-16):** boots to BusyBox init. SSH over Wi-Fi, the card mounted at `/mnt/SDCARD`, frontend probe, splash. No updates, no A/B. Success means BasedOS hands off to a test frontend, then to spruce, whatever spruce does after that.
-- **v1 (mostly done):** power key handling, battery and charging, sleep and audio (spruce's, on BasedOS), `.bosupd` updates (A/B and trial boots, then one layer with stock as the fallback). Left: a USB gadget (adb or storage), the boot log on the card.
+- **v1 (mostly done):** power key handling, battery and charging, sleep and audio (spruce's, on BasedOS), `.based` updates (A/B and trial boots, then one layer with stock as the fallback). Left: a USB gadget (adb or storage), the boot log on the card.
 - **v2:** the installer card for users, boot time work (begun: boot-time.md), NextUI.
-- **spruce side (done; spruce-on-gkd.md)** (in the spruce repo, in parallel): a `BASEOS_TARGET=gkd350hultra` platform checked before the CPU-ID case (the 350H Ultra's `0xd03` cores would otherwise match H700), a PyUI rotation like the RG28XX, and RetroArch on KMS/GBM.
+- **spruce side (done; spruce-on-gkd.md)** (in the spruce repo, in parallel): a `BASEDOS_TARGET=gkd350hultra` platform checked before the CPU-ID case (the 350H Ultra's `0xd03` cores would otherwise match H700), a PyUI rotation like the RG28XX, and RetroArch on KMS/GBM.
 
 ## Open questions
 
 Answered on the unit: the panel turns 270 (SDL's RGA path, `SCREEN_ROTATION=270` for PyUI); SDL2
 KMSDRM on libmali's GBM drives the panel without sway; `bcmdhd` loads in about 0.5 s and joins in
-5 to 9 s with wpa_supplicant and udhcpc; spruce's `baseos_repo` maps `gkd350hultra` to
+5 to 9 s with wpa_supplicant and udhcpc; spruce's BasedOS platform takes its releases from
 `theycallmeboxy/BasedOS`.
 
 Still open:

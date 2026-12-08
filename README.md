@@ -6,10 +6,11 @@ as spruceOS (a NextUI port is under way). That card stays an ordinary spruce car
 keeps working in your other spruce devices.
 
 BasedOS follows the conventions of the two BaseOS projects it borrows from:
-[apommel/baseos-my355](https://github.com/apommel/baseos-my355) (Miyoo Flip)
+[apommel/FlipBase](https://github.com/apommel/FlipBase) (Miyoo Flip, formerly baseos-my355)
 and [pvaibhav/BaseOS](https://github.com/pvaibhav/BaseOS) (Anbernic H700).
-Frontends detect it the same way they detect BaseOS: `/etc/baseos-release`,
-`BASEOS_TARGET=gkd350hultra`.
+As FlipBase does, it uses its own names for them, so no other project's checks mistake it for
+theirs: frontends detect it by `/etc/basedos-release` (`BASEDOS_TARGET=gkd350hultra`), and its
+settings are `basedos.conf` at the card's root.
 
 **Nothing vendor-made is in this repository or its releases.** The kernel,
 GPU driver and Wi-Fi firmware are your own device's stock firmware's, used in
@@ -30,7 +31,7 @@ Not a fork of any distribution (dArkMoss, ROCKNIX or otherwise). It's three thin
 | SDL2 and librga | built from source by [tools/sdl2/build.sh](tools/sdl2/build.sh): dArkMoss's rotating SDL2 (SDL 2.32.10, ArkOS's patches, the RGA turns the panel so apps see 1600x1440) and Rockchip's librga 1.10.5 |
 | BusyBox (shell and core tools) | Alpine's static aarch64 build |
 | Boot script and initrd | BasedOS's own ([initrd/](initrd/)): its **boot files**, which setup installs (updates don't carry them) |
-| Init scripts, card mount, frontend start, updates, boot screen, key tools | BasedOS's own ([overlay/](overlay/), [tools/boot-ui/](tools/boot-ui/)): with SDL2, librga, `wpa_cli` and BusyBox, the **system layer**, which `.bosupd` updates carry |
+| Init scripts, card mount, frontend start, updates, boot screen, key tools | BasedOS's own ([overlay/](overlay/), [tools/boot-ui/](tools/boot-ui/)): with SDL2, librga, `wpa_cli` and BusyBox, the **system layer**, which `.based` updates carry |
 
 On the eMMC (stock's partition layout; the bootloader area is never written):
 
@@ -46,14 +47,22 @@ back to stock if not, or after three failed boots) → BusyBox init → `rcS` (`
 card, Wi-Fi driver) → `frontend-session` finds the frontend on the card (spruce's `runtime.sh`)
 and starts it, again if it exits.
 
-Updates: a `baseos-gkd350hultra-<version>.bosupd` at the card root is installed by
-`basedos-update` only when asked for: by spruce's firmware updater (BasedOS's own copy fetches or
-finds one, runs `basedos-update request` and reboots; installed at the next boot, once the card
-is mounted and before the frontend starts) or from the maintenance menu ("Install update": any payload on the card, older ones too): the
-system layer is written beside the running one as `rootfs.new`, verified, and put in place by
+Updates: a `basedos-gkd350hultra-<version>.based` at the card root is installed by
+`basedos-update` only when asked for:
+
+- by spruce's firmware updater (BasedOS's own copy fetches or finds one, runs
+  `basedos-update request` and reboots; installed at the next boot, once the card is mounted and
+  before the frontend starts);
+- from the maintenance menu's Update BasedOS: "Install from SD card" (any payload on the card,
+  older ones too), or "Install from OTA (release)" and "(preview)" (`basedos-update latest` and
+  `download`: the newest GitHub release, or pre-release, with an update for this device, fetched
+  into RAM (`/tmp`, no card needed) with curl, GitHub's certificate checked against Mozilla's CA bundle, and the file
+  against the release's `SHA256SUMS`).
+
+The system layer is written beside the running one as `rootfs.new`, verified, and put in place by
 the initrd at the restart. One that doesn't start sends the device to stock, where setup's
-Repair puts a release back. One it won't install is renamed on the card (`.skipped`, `.refused`,
-`.failed`), so it isn't offered again. It carries nothing of stock's; each
+Repair puts a release back. One the frontend's request won't install is renamed on the card
+(`.skipped`, `.refused`), as is one that fails to verify (`.failed`), so it isn't offered again. It carries nothing of stock's; each
 release is made for one stock build, and one for another stock build is refused
 ([docs/plan.md](docs/plan.md), Architecture).
 
@@ -72,13 +81,15 @@ PortMaster's 32-bit ports (docs/lib32.md); BasedOS's own programs are all 64-bit
 | Path | What |
 |---|---|
 | [docs/user-guide.md](docs/user-guide.md) | **start here**: install, everyday use, safeguards, recovery |
-| [docs/spruce-on-gkd.md](docs/spruce-on-gkd.md) | spruce support: full builds, status, what's left |
+| [docs/spruce.md](docs/spruce.md) | spruce on the 350H Ultra: installing, updating, what works |
+| [docs/spruce-on-gkd.md](docs/spruce-on-gkd.md) | spruce platform status: what was done and checked, and what's left |
 | [docs/plan.md](docs/plan.md) | design, conventions, status |
 | [docs/vendor-minimal.md](docs/vendor-minimal.md) | what BasedOS takes from stock (the closed drivers, firmware and kernel modules, linked in place) and what it builds itself: inventory |
 | [docs/lib32.md](docs/lib32.md) | the 32-bit libraries in `/usr/lib32`, for PortMaster's 32-bit ports |
 | [docs/portmaster-libs.md](docs/portmaster-libs.md), [docs/portmaster-libscan.md](docs/portmaster-libscan.md) | what PortMaster's ports load from the system: a scan of the whole catalogue, and what BasedOS adds |
 | [docs/port-issues.md](docs/port-issues.md) | ports with known problems on the 350H Ultra: cause, whose fix, status |
 | [docs/boot-time.md](docs/boot-time.md), [docs/power.md](docs/power.md) | measurements |
+| [docs/building.md](docs/building.md) | building BasedOS and installing your own build |
 | [docs/recovery.md](docs/recovery.md) | eMMC backup, rescue SD card, USB disk mode, maskrom, full restore: what each was tested for, and what wasn't |
 | [docs/recon.md](docs/recon.md) | hardware and stock-firmware notes |
 | [docs/spruce-handoff.md](docs/spruce-handoff.md) | what spruce needs to run on BasedOS |
@@ -88,7 +99,7 @@ PortMaster's 32-bit ports (docs/lib32.md); BasedOS's own programs are all 64-bit
 | `tools/` | prepare-stock, harvest, rootfs and boot-file builders (`wsl/build.sh` runs them all, in WSL or in the build container `container/run.sh` makes on any Linux host), dev install, the 32-bit gap report (`lib32-gaps.py`) and the PortMaster library scan (`pm-libscan.py`) |
 | `tools/basedos-setup.sh` | setup, run on the device under stock: install, repair, uninstall, the recovery card |
 | `tools/recovery/` | the recovery card's own system: it restores the eMMC from the card's backup |
-| `tools/site/`, `site/` | the web docs: `python tools/site/build.py` makes `site/` (a static site, ready to host) from the user guide, recovery.md and spruce-on-gkd.md, in the boot screen's look and its own font |
+| `tools/site/`, `site/` | the web docs: `python tools/site/build.py` makes `site/` (a static site, ready to host) from How it works, the user guide and spruce.md, in the boot screen's look and its own font |
 | `tools/dev/` | SSH helper, rootfs update, recon, power and screenshot probes, eMMC backup, `lib-closure.py` (what a frontend's libraries need from the base) |
 | `tools/rescue/` | rescue SD card built on the device from its own files |
 | `tools/maskrom/` | builds the RK3576 maskrom USB loader from Rockchip's `rkbin` |

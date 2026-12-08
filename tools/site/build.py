@@ -3,7 +3,7 @@
 
   python tools/site/build.py        (standard library only; writes site/)
 
-The pages are the docs themselves (docs/user-guide.md, recovery.md, spruce-on-gkd.md), so the site
+The pages are the docs themselves (docs/how-it-works.md, user-guide.md, spruce.md), so the site
 never says something the docs don't; the home page is tools/site/home.html. The look is the boot
 screen's (tools/boot-ui/basedos-splash.c): its black, its green wordmark and block cursor, amber
 headings, its rule, and its font. That font is Terminus Font (bold 16x32), the bitmap the boot
@@ -23,16 +23,18 @@ OUT = os.path.join(REPO, "site")
 GITHUB = "https://github.com/theycallmeboxy/BasedOS"
 RELEASES = GITHUB + "/releases"
 
-# (source, page, label in the page keys, description)
+# (source, page, label in the page links, description)
 PAGES = [
-    ("docs/user-guide.md", "guide.html", "Guide",
+    ("docs/how-it-works.md", "how-it-works.html", "How it works",
+     "How BasedOS sits next to the GKD 350H Ultra's stock OS and starts your frontend."),
+    ("docs/user-guide.md", "guide.html", "User Guide",
      "Setting up BasedOS on the GKD 350H Ultra, using it day to day, and getting back to stock."),
-    ("docs/recovery.md", "recovery.html", "Recovery",
-     "The recovery card, USB disk mode and maskrom: putting the 350H Ultra's built-in storage back."),
-    ("docs/spruce-on-gkd.md", "spruce.html", "spruce",
+    ("docs/spruce.md", "spruce.html", "spruce",
      "What spruce does on the GKD 350H Ultra under BasedOS."),
 ]
 PAGE_OF = {os.path.basename(src): page for src, page, _l, _d in PAGES}
+# Short pages with wide diagrams: no "On this page" menu, so the diagrams get the page's width.
+WIDE = {"how-it-works.html"}
 
 # The boot screen's colours (basedos-splash.c).
 GREEN, DIM_GREEN = "#39ff7a", "#1f7f3a"
@@ -226,6 +228,8 @@ def inline(text):
         return "\x00%d\x00" % (len(keep) - 1)
 
     text = re.sub(r"`([^`]+)`", lambda m: stash("<code>%s</code>" % html.escape(m.group(1))), text)
+    text = re.sub(r"!\[([^\]]*)\]\(([^)\s]+)\)",
+                  lambda m: stash('<img src="%s" alt="%s">' % (html.escape(m.group(2)), html.escape(m.group(1)))), text)
     text = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)",
                   lambda m: stash('<a href="%s">%s</a>' % (html.escape(link_target(m.group(2))),
                                                           inline(m.group(1)))), text)
@@ -306,16 +310,22 @@ def blocks(lines, toc, seen):
         if m:
             base = len(m.group(1))
             ordered = m.group(2)[0].isdigit()
-            items, j = [], i
+            items, j, off = [], i, base + 2
             while j < len(lines):
                 l = lines[j]
                 mm = re.match(r"^(\s*)([-*]|\d+\.)\s+(.*)$", l)
                 if mm and len(mm.group(1)) == base and (mm.group(2)[0].isdigit()) == ordered:
                     items.append([mm.group(3)])
+                    # What's nested under the item lines up with its text: 2 columns past "- ",
+                    # 3 past "1. ", so a "> note" there starts at the line's start once cut.
+                    off = mm.start(3)
                 elif l.strip() and indent(l) > base and items:
-                    items[-1].append(l[base + 2:] if indent(l) >= base + 2 else l.strip())
+                    items[-1].append(l[off:] if indent(l) >= off else l.strip())
                 elif not l.strip() and j + 1 < len(lines) and items and indent(lines[j + 1]) > base:
                     items[-1].append("")
+                elif not l.strip() and j + 1 < len(lines) and items and re.match(
+                        r"^\s{%d}(%s)\s+" % (base, r"\d+\." if ordered else "[-*]"), lines[j + 1]):
+                    pass  # a blank line between two items of the same list, after a nested block
                 else:
                     break
                 j += 1
@@ -346,14 +356,15 @@ def blocks(lines, toc, seen):
 # --- Pages ----------------------------------------------------------------------------------
 
 def page(template, mark, title, desc, current, main, toc):
+    # The home page links the two main pages; the docs link every page.
+    shown = PAGES if current != "index.html" else [p for p in PAGES if p[1] in ("how-it-works.html", "guide.html")]
+    links = [("index.html", "Home")] + [(pg, label) for _s, pg, label, _d in shown]
     keys = []
-    for _src, pg, label, _d in [("", "index.html", "Home", "")] + PAGES:
+    for pg, label in links + [(RELEASES, "Download"), (GITHUB, "GitHub")]:
         cur = ' aria-current="page"' if pg == current else ""
-        keys.append('<a href="%s"%s><span class="label">%s</span><span class="btn" aria-hidden="true"></span></a>'
-                    % (pg, cur, label))
-    keys.append('<a href="%s"><span class="label">GitHub</span><span class="btn" aria-hidden="true"></span></a>' % GITHUB)
+        keys.append('<a href="%s"%s>%s</a>' % (pg, cur, label))
     menu = ""
-    if toc:
+    if toc and current not in WIDE:
         entries = "".join('<li class="l%d"><a href="#%s">%s</a></li>' % (lvl, hid, html.escape(text))
                           for lvl, hid, text in toc)
         menu = ('<nav class="menu" aria-label="On this page"><details open><summary>On this page</summary>'
@@ -365,7 +376,7 @@ def page(template, mark, title, desc, current, main, toc):
             .replace("{{description}}", html.escape(desc))
             .replace("{{wordmark}}", mark)
             .replace("{{keys}}", "".join(keys))
-            .replace("{{kind}}", "home" if current == "index.html" else "doc"))
+            .replace("{{kind}}", "home" if current == "index.html" else "doc wide" if current in WIDE else "doc"))
 
 
 def main():
@@ -375,6 +386,7 @@ def main():
     os.makedirs(os.path.join(OUT, "fonts"))
     open(os.path.join(OUT, "fonts", "BasedOS-Boot.ttf"), "wb").write(make_font(glyphs))
     shutil.copy(os.path.join(REPO, "tools/boot-ui/OFL-Terminus.txt"), os.path.join(OUT, "fonts", "OFL.txt"))
+    shutil.copytree(os.path.join(REPO, "docs", "img"), os.path.join(OUT, "img"))   # the docs' images
     for f in ("basedos.css", "basedos.js"):
         shutil.copy(os.path.join(HERE, f), os.path.join(OUT, f))
     open(os.path.join(OUT, ".nojekyll"), "w").close()
@@ -387,7 +399,7 @@ def main():
     home = open(os.path.join(HERE, "home.html"), encoding="utf-8").read().replace("{{releases}}", RELEASES)
     open(os.path.join(OUT, "index.html"), "w", encoding="utf-8", newline="\n").write(
         page(template, mark, "BasedOS for the GKD 350H Ultra",
-             "A small base OS on the GKD 350H Ultra's built-in storage that boots spruce from your SD card in about 4 seconds.",
+             "A custom frontend base OS that lives on your GKD 350H Ultra's eMMC, next to the stock OS.",
              "index.html", home, []))
     for src, pg, label, desc in PAGES:
         lines = open(os.path.join(REPO, src), encoding="utf-8").read().splitlines()

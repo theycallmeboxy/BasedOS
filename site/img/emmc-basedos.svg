@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" viewBox="0 0 760 888" role="img" aria-labelledby="t d">
+<title id="t">eMMC with BasedOS</title>
+<desc id="d">The 350H Ultra&#x27;s eMMC with BasedOS installed. Stock&#x27;s bootloader, kernel, device trees, system image and saved Wi-Fi networks are used in place. BasedOS adds its boot script, its basedos folder, the BasedOS Manager entry in Ports and its data folder; stock&#x27;s boot script is renamed boot.scr.stock and put back on uninstall.</desc>
+<style>
+  text { font-family: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace; }
+  .bg { fill: #000; }
+  .region { fill: #0a0a0a; stroke: #303030; stroke-width: 1.5; }
+  .head { fill: #f2f2f2; font-size: 13.5px; font-weight: 600; }
+  .title { fill: #ffc857; font-size: 15px; font-weight: 600; }
+  .n { font-size: 12.5px; font-weight: 600; }
+  .d { font-size: 11.5px; }
+  .p { font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; }
+  .r-stock { fill: #141414; stroke: #2e2e2e; }
+  .r-stock-n { fill: #bdbdbd; } .r-stock-d { fill: #7a7a7a; }
+  .r-used { fill: #102018; stroke: #39ff7a; stroke-width: 1.5; stroke-dasharray: 5 3; }
+  .r-used-n { fill: #e6ffee; } .r-used-d { fill: #9fdcb3; }
+  .r-new { fill: #102018; stroke: #39ff7a; stroke-width: 1.5; }
+  .r-new-n { fill: #e6ffee; } .r-new-d { fill: #9fdcb3; }
+  .r-moved { fill: #201a0a; stroke: #ffc857; stroke-width: 1.5; }
+  .r-moved-n { fill: #fff3d6; } .r-moved-d { fill: #dcc48f; }
+  .pill-used { fill: none; stroke: #39ff7a; } .pill-used-t { fill: #39ff7a; }
+  .pill-new { fill: none; stroke: #39ff7a; } .pill-new-t { fill: #39ff7a; }
+  .pill-moved { fill: none; stroke: #ffc857; } .pill-moved-t { fill: #ffc857; }
+  .tree { stroke: #4a4a4a; stroke-width: 1.5; fill: none; }
+</style>
+<rect class="bg" width="760" height="888"/>
+<text class="title" x="16" y="30">eMMC with BasedOS</text>
+<rect class="region" x="16" y="46" width="728" height="124"/>
+<text class="head" x="28" y="67">Bootloader area (before partition 1)</text>
+<rect class="r-stock" x="28" y="78" width="704" height="24"/>
+<text class="n r-stock-n" x="38" y="94">MBR</text>
+<text class="d r-stock-d" x="300" y="94">partition table</text>
+<rect class="r-used" x="28" y="106" width="704" height="24"/>
+<text class="n r-used-n" x="38" y="122">idbloader</text>
+<text class="d r-used-d" x="300" y="122">first-stage loader</text>
+<rect class="pill-used" x="621" y="110" width="105" height="16" rx="8"/>
+<text class="p pill-used-t" x="673" y="122" text-anchor="middle">USED IN PLACE</text>
+<rect class="r-used" x="28" y="134" width="704" height="24"/>
+<text class="n r-used-n" x="38" y="150">U-Boot</text>
+<text class="d r-used-d" x="300" y="150">bootloader: runs boot.scr</text>
+<rect class="pill-used" x="621" y="138" width="105" height="16" rx="8"/>
+<text class="p pill-used-t" x="673" y="150" text-anchor="middle">USED IN PLACE</text>
+<rect class="region" x="16" y="184" width="728" height="264"/>
+<text class="head" x="28" y="205">Partition 1  ·  FAT  ·  /flash</text>
+<rect class="r-used" x="28" y="216" width="704" height="24"/>
+<text class="n r-used-n" x="38" y="232">Image</text>
+<text class="d r-used-d" x="300" y="232">kernel</text>
+<rect class="pill-used" x="621" y="220" width="105" height="16" rx="8"/>
+<text class="p pill-used-t" x="673" y="232" text-anchor="middle">USED IN PLACE</text>
+<rect class="r-used" x="28" y="244" width="704" height="24"/>
+<text class="n r-used-n" x="38" y="260">rk3576-gkd-atom*.dtb</text>
+<text class="d r-used-d" x="300" y="260">device trees (3 files)</text>
+<rect class="pill-used" x="621" y="248" width="105" height="16" rx="8"/>
+<text class="p pill-used-t" x="673" y="260" text-anchor="middle">USED IN PLACE</text>
+<rect class="r-used" x="28" y="272" width="704" height="24"/>
+<text class="n r-used-n" x="38" y="288">SYSTEM</text>
+<text class="d r-used-d" x="300" y="288">system image: drivers, firmware</text>
+<rect class="pill-used" x="621" y="276" width="105" height="16" rx="8"/>
+<text class="p pill-used-t" x="673" y="288" text-anchor="middle">USED IN PLACE</text>
+<rect class="r-new" x="28" y="300" width="704" height="24"/>
+<text class="n r-new-n" x="38" y="316">boot.scr</text>
+<text class="d r-new-d" x="300" y="316">BasedOS&#x27;s boot script</text>
+<rect class="pill-new" x="691" y="304" width="35" height="16" rx="8"/>
+<text class="p pill-new-t" x="708" y="316" text-anchor="middle">NEW</text>
+<rect class="r-moved" x="28" y="328" width="704" height="24"/>
+<text class="n r-moved-n" x="38" y="344">boot.scr.stock</text>
+<text class="d r-moved-d" x="300" y="344">stock&#x27;s boot script</text>
+<rect class="pill-moved" x="663" y="332" width="63" height="16" rx="8"/>
+<text class="p pill-moved-t" x="694" y="344" text-anchor="middle">RENAMED</text>
+<rect class="r-new" x="28" y="356" width="704" height="24"/>
+<text class="n r-new-n" x="38" y="372">basedos/</text>
+<text class="d r-new-d" x="300" y="372">BasedOS</text>
+<rect class="pill-new" x="691" y="360" width="35" height="16" rx="8"/>
+<text class="p pill-new-t" x="708" y="372" text-anchor="middle">NEW</text>
+<path class="tree" d="M38 380 V396 H54"/>
+<rect class="r-new" x="54" y="384" width="678" height="24"/>
+<text class="n r-new-n" x="64" y="400">initrd.uimg</text>
+<text class="d r-new-d" x="300" y="400">startup image</text>
+<rect class="pill-new" x="691" y="388" width="35" height="16" rx="8"/>
+<text class="p pill-new-t" x="708" y="400" text-anchor="middle">NEW</text>
+<path class="tree" d="M38 380 V424 H54"/>
+<rect class="r-new" x="54" y="412" width="678" height="24"/>
+<text class="n r-new-n" x="64" y="428">rootfs.squashfs</text>
+<text class="d r-new-d" x="300" y="428">the system, read-only</text>
+<rect class="pill-new" x="691" y="416" width="35" height="16" rx="8"/>
+<text class="p pill-new-t" x="708" y="428" text-anchor="middle">NEW</text>
+<rect class="region" x="16" y="462" width="728" height="348"/>
+<text class="head" x="28" y="483">Partition 2  ·  ext4  ·  /storage</text>
+<rect class="r-used" x="28" y="494" width="704" height="24"/>
+<text class="n r-used-n" x="38" y="510">.cache/connman/</text>
+<text class="d r-used-d" x="300" y="510">saved Wi-Fi networks</text>
+<rect class="pill-used" x="621" y="498" width="105" height="16" rx="8"/>
+<text class="p pill-used-t" x="673" y="510" text-anchor="middle">USED IN PLACE</text>
+<rect class="r-stock" x="28" y="522" width="704" height="24"/>
+<text class="n r-stock-n" x="38" y="538">.config/</text>
+<text class="d r-stock-d" x="300" y="538">settings</text>
+<rect class="r-stock" x="28" y="550" width="704" height="24"/>
+<text class="n r-stock-n" x="38" y="566">games-internal/roms/ports/</text>
+<text class="d r-stock-d" x="300" y="566">stock&#x27;s Ports</text>
+<path class="tree" d="M38 574 V590 H54"/>
+<rect class="r-new" x="54" y="578" width="678" height="24"/>
+<text class="n r-new-n" x="64" y="594">BasedOS Manager.sh</text>
+<text class="d r-new-d" x="300" y="594">the BasedOS Manager entry</text>
+<rect class="pill-new" x="691" y="582" width="35" height="16" rx="8"/>
+<text class="p pill-new-t" x="708" y="594" text-anchor="middle">NEW</text>
+<rect class="r-stock" x="28" y="606" width="704" height="24"/>
+<text class="n r-stock-n" x="38" y="622">roms/ports/</text>
+<text class="d r-stock-d" x="300" y="622">stock&#x27;s Ports, games on a card</text>
+<path class="tree" d="M38 630 V646 H54"/>
+<rect class="r-new" x="54" y="634" width="678" height="24"/>
+<text class="n r-new-n" x="64" y="650">BasedOS Manager.sh</text>
+<text class="d r-new-d" x="300" y="650">the BasedOS Manager entry</text>
+<rect class="pill-new" x="691" y="638" width="35" height="16" rx="8"/>
+<text class="p pill-new-t" x="708" y="650" text-anchor="middle">NEW</text>
+<rect class="r-new" x="28" y="662" width="704" height="24"/>
+<text class="n r-new-n" x="38" y="678">basedos-data/</text>
+<text class="d r-new-d" x="300" y="678">BasedOS&#x27;s settings and state</text>
+<rect class="pill-new" x="691" y="666" width="35" height="16" rx="8"/>
+<text class="p pill-new-t" x="708" y="678" text-anchor="middle">NEW</text>
+<path class="tree" d="M38 686 V702 H54"/>
+<rect class="r-new" x="54" y="690" width="678" height="24"/>
+<text class="n r-new-n" x="64" y="706">etc/</text>
+<text class="d r-new-d" x="300" y="706">accounts</text>
+<rect class="pill-new" x="691" y="694" width="35" height="16" rx="8"/>
+<text class="p pill-new-t" x="708" y="706" text-anchor="middle">NEW</text>
+<path class="tree" d="M38 686 V730 H54"/>
+<rect class="r-new" x="54" y="718" width="678" height="24"/>
+<text class="n r-new-n" x="64" y="734">ssh/</text>
+<text class="d r-new-d" x="300" y="734">SSH host keys</text>
+<rect class="pill-new" x="691" y="722" width="35" height="16" rx="8"/>
+<text class="p pill-new-t" x="708" y="734" text-anchor="middle">NEW</text>
+<path class="tree" d="M38 686 V758 H54"/>
+<rect class="r-new" x="54" y="746" width="678" height="24"/>
+<text class="n r-new-n" x="64" y="762">basedos.log</text>
+<text class="d r-new-d" x="300" y="762">log</text>
+<rect class="pill-new" x="691" y="750" width="35" height="16" rx="8"/>
+<text class="p pill-new-t" x="708" y="762" text-anchor="middle">NEW</text>
+<rect class="r-stock" x="28" y="774" width="704" height="24"/>
+<text class="n r-stock-n" x="38" y="790">...</text>
+<text class="d r-stock-d" x="300" y="790">the rest of stock&#x27;s files</text>
+<rect class="r-stock" x="16" y="828" width="28" height="16"/>
+<text class="d r-stock-n" x="54" y="840">stock&#x27;s, not used by BasedOS</text>
+<rect class="r-used" x="376" y="828" width="28" height="16"/>
+<text class="d r-stock-n" x="414" y="840">stock&#x27;s, used in place by BasedOS</text>
+<rect class="r-new" x="16" y="854" width="28" height="16"/>
+<text class="d r-stock-n" x="54" y="866">added by BasedOS</text>
+<rect class="r-moved" x="376" y="854" width="28" height="16"/>
+<text class="d r-stock-n" x="414" y="866">stock&#x27;s, renamed (put back on uninstall)</text>
+</svg>

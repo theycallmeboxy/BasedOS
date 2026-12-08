@@ -26,13 +26,13 @@
 
 ## What the spruce platform needs (input for the spruce repo)
 
-1. Detection before the CPU-ID case: `BASEOS_TARGET=gkd350hultra` in
-   `/etc/baseos-release` gives a 350H Ultra platform, following the existing
-   `SPRUCE_BASEOS` pattern. `baseos_repo()` gets a mapping for it.
+1. Detection before the CPU-ID case: `BASEDOS_TARGET=gkd350hultra` in
+   `/etc/basedos-release` gives a 350H Ultra platform, following the existing
+   `SPRUCE_BASEOS` pattern. The platform has its own release helpers (`basedos_field`, `basedos_repo`).
 2. CPU control for the 4+4 RK3576S (policy0 cpus 0 to 3 up to 2016 MHz,
    policy4 cpus 4 to 7 up to 2208 MHz). It must never take cores 4 to 7 offline.
 3. PyUI on this display: 1440×1600 portrait panel shown landscape
-   (`BASEOS_PANEL_ROTATION_CCW`), libmali GBM/KMS (no sway in BasedOS),
+   (`BASEDOS_PANEL_ROTATION_CCW`), libmali GBM/KMS (no sway in BasedOS),
    SDL2 2.32 GLES-only build. Find out why PyUI exits immediately: missing
    Python modules (sdl2, PIL), its 64-bit launcher path, or the display.
 4. Input: `gkd_atom_joypad` (event3), plus gpio-keys for volume and the rk805

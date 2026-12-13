@@ -6,12 +6,35 @@
 # After resume:
 #   resync_dac_volume  the stock kernel's DAC driver wakes the chip at full volume while its
 #                      cache keeps the old level (see /usr/lib/basedos/functions)
+# Whatever has the sound device open is paused from just before the sleep until that's done: the
+# kernel runs programs again before this script can put the level back, and one that went on
+# playing was heard at full volume for a moment (Apotris, 2026-12-09). The driver's amplifier
+# switches ("spk switch", "hp switch") do nothing, so the sound can't be cut there instead.
+# Only what this script paused is continued: a frontend may keep its own programs paused longer.
 . /usr/lib/basedos/functions
 
+paused=""
+pause_sound() {
+	for _p in $(fuser /dev/snd/pcmC*D*p 2>/dev/null); do
+		[ "$_p" -gt 1 ] 2>/dev/null && [ "$_p" != $$ ] || continue
+		case "$(sed -n 's/^State:[[:space:]]*\(.\).*/\1/p' /proc/$_p/status 2>/dev/null)" in ''|T|Z) continue ;; esac
+		kill -STOP "$_p" 2>/dev/null && paused="$paused $_p"
+	done
+}
+continue_sound() {
+	[ -n "$paused" ] && kill -CONT $paused 2>/dev/null
+	paused=""
+}
+trap continue_sound EXIT
+trap 'exit 1' HUP INT TERM
+
 sync
+pause_sound
 if ! echo mem > /sys/power/state 2>/dev/null; then
 	log "the kernel refused to suspend"
 	exit 1
 fi
 resync_dac_volume
-log "woke (suspend $(cat /sys/power/suspend_stats/success 2>/dev/null)): DAC volume resynced"
+_n=$(echo $paused | wc -w)
+continue_sound
+log "woke (suspend $(cat /sys/power/suspend_stats/success 2>/dev/null)): DAC volume resynced; $_n paused for it"

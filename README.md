@@ -67,11 +67,12 @@ release is made for one stock build, and one for another stock build is refused
 ([docs/plan.md](docs/plan.md), Architecture).
 
 Sleep: frontends call `basedos-suspend`, which suspends and then runs BasedOS's wake fixes (what a
-systemd base's system-sleep hooks do): today, putting the DAC's volume back, which the stock kernel loses.
+systemd base's system-sleep hooks do): today, putting the DAC's volume back, which the stock kernel
+loses. Whatever is playing sound is paused until that's done, so it doesn't wake at full volume.
 
 What it leaves out on purpose: systemd, udev (udevd runs only for the length of a PortMaster Weston
 port, `basedos-udev`), NetworkManager, Wayland/sway, a desktop. The frontend draws straight to the
-display (KMS). Power to spruce's menu in about 4 s ([docs/boot-time.md](docs/boot-time.md)); 67 MB of RAM in use.
+display (KMS). 67 MB of RAM in use.
 
 32-bit programs: a 32-bit (armhf) set of libraries in `/usr/lib32`, as stock lays it out, for
 PortMaster's 32-bit ports (docs/lib32.md); BasedOS's own programs are all 64-bit.

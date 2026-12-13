@@ -3,7 +3,7 @@
 ## Status
 
 **On the unit (2026-11-22, build `658c2ab`) on the architecture below,** installed next to stock
-by `basedos-setup` (power to spruce's menu in about 4 s, boot-time.md). Checked on the unit:
+by `basedos-setup`. Checked on the unit:
 
 - One system layer and a boot counter that falls back to stock after three failed starts (A/B
   slots were dropped 2026-11-21: their fallback only covered a layer that verified but didn't

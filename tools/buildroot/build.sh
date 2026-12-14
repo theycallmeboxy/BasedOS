@@ -78,6 +78,15 @@ print("%d downloads" % n, file=sys.stderr)
 ' ;;
 build)
 	config
+	# Buildroot copies a SITE_METHOD = local package's source once and never again when it
+	# changes, so an edited BasedOS package would build into an image as its old self. These are
+	# small: clean each one (found from the .mk files) so every build starts from the source tree.
+	for _mk in "$REPO"/buildroot/package/*/*.mk; do
+		grep -q '^[A-Z0-9_]*_SITE_METHOD *= *local' "$_mk" || continue
+		_pkg=$(basename "$_mk" .mk)
+		echo "--- $_pkg: local source, cleaning so it is copied again"
+		make -s -C "$SRC" O="$BR_OUT" BR2_EXTERNAL="$REPO/buildroot" "$_pkg-dirclean"
+	done
 	make -C "$SRC" O="$BR_OUT" -j"$(nproc)" ;;
 *) echo "usage: $0 [--armhf] config|sources|build" >&2; exit 2 ;;
 esac

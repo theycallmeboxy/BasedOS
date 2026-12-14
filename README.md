@@ -28,10 +28,11 @@ Not a fork of any distribution (dArkMoss, ROCKNIX or otherwise). It's three thin
 |---|---|
 | Bootloader | stock's (U-Boot), never written |
 | Kernel, DTBs, the kernel's modules, Mali GPU drivers (GLES, GBM, Vulkan; 64- and 32-bit), Wi-Fi and Bluetooth firmware | stock ROCKNIX's own (build `c8ed06c`), the only ones that support this board, **used in place**: U-Boot loads stock's kernel and DTBs, and BasedOS mounts stock's SYSTEM read-only at `/stock` and links to what [manifest/harvest.list](manifest/harvest.list) names. Each BasedOS release is made for one stock build and checks it at every boot. Never copied, never published. The panel runs at 60 Hz instead of 59.11 Hz: the boot script sets it ([docs/power.md](docs/power.md)) |
-| SDL2 and librga | built from source by [tools/sdl2/build.sh](tools/sdl2/build.sh): dArkMoss's rotating SDL2 (SDL 2.32.10, ArkOS's patches, the RGA turns the panel so apps see 1600x1440) and Rockchip's librga 1.10.5 |
+| SDL2 | built from source by [tools/sdl2/build.sh](tools/sdl2/build.sh) (SDL 2.32.10, with patches) |
+| Display rotation | one library, `libbasedos_drm_rotate.so`, loaded into every program through `/etc/ld.so.preload`: programs see the panel as 1600x1440 landscape and each frame is turned by the RGA onto the 1440x1600 panel. It uses Rockchip's librga 1.10.5; both are Buildroot packages (`basedos-drm-rotate`, `basedos-librga`) |
 | BusyBox (shell and core tools) | Alpine's static aarch64 build |
 | Boot script and initrd | BasedOS's own ([initrd/](initrd/)): its **boot files**, which setup installs (updates don't carry them) |
-| Init scripts, card mount, frontend start, updates, boot screen, key tools | BasedOS's own ([overlay/](overlay/), [tools/boot-ui/](tools/boot-ui/)): with SDL2, librga, `wpa_cli` and BusyBox, the **system layer**, which `.based` updates carry |
+| Init scripts, card mount, frontend start, updates, boot screen, key tools | BasedOS's own ([overlay/](overlay/), [tools/boot-ui/](tools/boot-ui/)): with SDL2, the rotation library, `wpa_cli` and BusyBox, the **system layer**, which `.based` updates carry |
 
 On the eMMC (stock's partition layout; the bootloader area is never written):
 

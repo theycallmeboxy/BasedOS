@@ -17,7 +17,7 @@
 #
 #   system    everything of BasedOS's own: its userland from its Buildroot root
 #             (manifest/base.list: glibc, OpenSSH, wpa_supplicant, ALSA, ...), BusyBox, the overlay,
-#             SDL2, librga, bash, the boot tools and identity files, and the links into /stock.
+#             SDL2, bash, the boot tools and identity files, and the links into /stock.
 #             A .based carries it.
 #   stock     what the links point at, harvested here only as a build-time view (<work>/vendor):
 #             the checks below and the merged view use it; it never leaves the PC.
@@ -107,23 +107,22 @@ grep -q '~/.asoundrc' usr/share/alsa/alsa.conf ||
 	{ echo "alsa.conf doesn't load ~/.asoundrc; check it" >&2; exit 1; }
 
 echo "--- system: sdl2"
-# BasedOS's own SDL2 and librga (tools/sdl2/build.sh). Buildroot's SDL2 came along as SDL2_image's
+# BasedOS's own SDL2 (tools/sdl2/build.sh). Buildroot's SDL2 came along as SDL2_image's
 # dependency; it is replaced, not kept beside.
 rm -f usr/lib/libSDL2-2.0.so.0.*
 S=$REPO/prepared/sdl2
-SDL=$(cd "$S" && ls libSDL2-2.0.so.0.*.*) RGA=$(cd "$S" && ls librga.so.*.*.*)
-install -m 755 "$S/$SDL" "$S/$RGA" usr/lib/
+SDL=$(cd "$S" && ls libSDL2-2.0.so.0.*.*)
+install -m 755 "$S/$SDL" usr/lib/
 ln -sf "$SDL" usr/lib/libSDL2-2.0.so.0
 # The unversioned name too: pysdl2 (PortMaster's GUI) takes an exact libSDL2-2.0.so in any folder of
-# its path before a versioned one, so without it PortMaster's own SDL2, which doesn't turn the
-# panel, won over this one.
+# its path before a versioned one, so without it PortMaster's own SDL2, which lacks BasedOS's
+# patches, won over this one.
 ln -sf libSDL2-2.0.so.0 usr/lib/libSDL2-2.0.so
 # And the development name, libSDL2.so: SoLoud's SDL2 back end (in Apotris, for one) doesn't link
 # SDL but dlopens "SDL2.so", then "libSDL2.so". Without either it runs with no audio and its
 # voice tables never made, and the game crashes on the first sound it stops (a game's start).
 ln -sf libSDL2-2.0.so.0 usr/lib/libSDL2.so
-ln -sf "$RGA" usr/lib/librga.so.1
-python3 - "$REPO/tools" "$SYS/usr/lib" "$VEN/usr/lib" "$SDL" "$RGA" <<'EOF'
+python3 - "$REPO/tools" "$SYS/usr/lib" "$VEN/usr/lib" "$SDL" <<'EOF'
 import os, sys
 sys.path.insert(0, sys.argv[1])
 from harvest import elf_needed
@@ -136,18 +135,17 @@ EOF
 grep -h '^sha256\|  lib' "$S/libSDL2.build-info" | head -3
 
 echo "--- system: sdl2 (32-bit)"
-# The same SDL2 and librga built for armhf (SDL2_ARCH=armhf tools/sdl2/build.sh), for 32-bit
-# ports: without it they'd get no turned picture. Buildroot's 32-bit SDL2 is replaced the same way.
+# The same SDL2 built for armhf (SDL2_ARCH=armhf tools/sdl2/build.sh), for 32-bit ports: the
+# same patches, which Buildroot's SDL2 lacks. Buildroot's 32-bit SDL2 is replaced the same way.
 rm -f usr/lib32/libSDL2-2.0.so.0.*
 S32=$REPO/prepared/sdl2-armhf
 grep -q '^arch armhf$' "$S32/libSDL2.build-info" || { echo "$S32 is not an armhf SDL2 build" >&2; exit 1; }
-SDL32=$(cd "$S32" && ls libSDL2-2.0.so.0.*.*) RGA32=$(cd "$S32" && ls librga.so.*.*.*)
-install -m 755 "$S32/$SDL32" "$S32/$RGA32" usr/lib32/
+SDL32=$(cd "$S32" && ls libSDL2-2.0.so.0.*.*)
+install -m 755 "$S32/$SDL32" usr/lib32/
 ln -sf "$SDL32" usr/lib32/libSDL2-2.0.so.0
 ln -sf libSDL2-2.0.so.0 usr/lib32/libSDL2-2.0.so
 ln -sf libSDL2-2.0.so.0 usr/lib32/libSDL2.so
-ln -sf "$RGA32" usr/lib32/librga.so.1
-python3 - "$REPO/tools" "$SYS/usr/lib32" "$VEN/usr/lib32" "$SDL32" "$RGA32" <<'EOF'
+python3 - "$REPO/tools" "$SYS/usr/lib32" "$VEN/usr/lib32" "$SDL32" <<'EOF'
 import os, sys
 sys.path.insert(0, sys.argv[1])
 from harvest import elf_class, elf_needed
@@ -288,7 +286,7 @@ BASEDOS_TARGET=gkd350hultra
 BASEDOS_DEVICE=gkd350hultra
 BASEDOS_MODEL="GKD 350H Ultra"
 BASEDOS_MODEL_STRING=GKD350HUltra
-BASEDOS_PANEL_ROTATION_CCW=270
+BASEDOS_PANEL_ROTATION_CCW=0
 BASEDOS_WIFI=true
 BASEDOS_BLUETOOTH=false
 BASEDOS_VERSION=$VERSION

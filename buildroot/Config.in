@@ -1,4 +1,5 @@
 # BasedOS packages of its own.
 source "$BR2_EXTERNAL_BASEDOS_PATH/package/flac13/Config.in"
-source "$BR2_EXTERNAL_BASEDOS_PATH/package/basedos-vkrotate/Config.in"
+source "$BR2_EXTERNAL_BASEDOS_PATH/package/basedos-drm-rotate/Config.in"
+source "$BR2_EXTERNAL_BASEDOS_PATH/package/basedos-librga/Config.in"
 source "$BR2_EXTERNAL_BASEDOS_PATH/package/luajit-lib/Config.in"

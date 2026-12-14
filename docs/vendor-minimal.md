@@ -78,8 +78,8 @@ Also from the same build, for PortMaster's ports (the list of 2026-11-19): `libg
 maintenance menu's Install from OTA (2026-12-08): the `curl` command (`libcurl`'s), Mozilla's CA
 bundle (`ca-certificates`) and `jq`.
 
-BasedOS's own builds stay as they are or move into the same tree: SDL2 with its patches and
-librga (`tools/sdl2`), bash (`tools/bash`), BusyBox (Alpine's static build today).
+BasedOS's own builds stay as they are or move into the same tree: SDL2 with its patches
+(`tools/sdl2`), bash (`tools/bash`), BusyBox (Alpine's static build today).
 
 Not carried yet: **ROCKNIX's compat libraries** (`/usr/lib/compat/compat/`, 64-bit only, 49
 files): older-ABI builds for ports made on older systems, among them `libcrypto.so.1.1`,

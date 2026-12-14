@@ -97,3 +97,9 @@
 /usr/lib/libmp3lame.so.0
 /usr/lib/libgobject-2.0.so.0
 /usr/lib/libgmodule-2.0.so.0
+
+## BasedOS's DRM rotation library, 32-bit (package basedos-drm-rotate): /etc/ld.so.preload names it
+## for every program, and the 32-bit loader finds it here
+/usr/lib/libbasedos_drm_rotate.so
+## librga 1.10.5, which it loads at run time (package basedos-librga)
+/usr/lib/librga.so.1

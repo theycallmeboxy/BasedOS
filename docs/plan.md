@@ -98,7 +98,7 @@ BasedOS is installed **next to stock on the eMMC**, and uses **stock's own files
 | Card choice | The SD slot (`mmcblk1p1`). vfat, then exFAT. Run `fsck.fat -a` on failure. | h700 |
 | Entry points, first match wins | `System/frontend`, `System/launch_frontend.sh`, `spruce/scripts/runtime.sh`, `.tmp_update/updater` (spruce cards carry a Miyoo `.tmp_update` too, so spruce comes first) | h700 (spruce path), my355 (updater) |
 | Environment | Every key in `/etc/basedos-release` is exported to the frontend. | h700 |
-| `/etc/basedos-release` | `BASEDOS_NAME=BasedOS`, `BASEDOS_PLATFORM=rk3576`, `BASEDOS_TARGET=gkd350hultra`, `BASEDOS_DEVICE=gkd350hultra`, `BASEDOS_MODEL="GKD 350H Ultra"`, `BASEDOS_MODEL_STRING=GKD350HUltra`, `BASEDOS_PANEL_ROTATION_CCW=270` (to verify), `BASEDOS_WIFI=true`, `BASEDOS_BLUETOOTH=false`, `BASEDOS_VERSION`, `BASEDOS_BUILD` | union of both, under BasedOS's own name (2026-12-06, as FlipBase renamed baseos-my355's to `/etc/flipbase-release`) |
+| `/etc/basedos-release` | `BASEDOS_NAME=BasedOS`, `BASEDOS_PLATFORM=rk3576`, `BASEDOS_TARGET=gkd350hultra`, `BASEDOS_DEVICE=gkd350hultra`, `BASEDOS_MODEL="GKD 350H Ultra"`, `BASEDOS_MODEL_STRING=GKD350HUltra`, `BASEDOS_PANEL_ROTATION_CCW=0`, `BASEDOS_WIFI=true`, `BASEDOS_BLUETOOTH=false`, `BASEDOS_VERSION`, `BASEDOS_BUILD` | union of both, under BasedOS's own name (2026-12-06, as FlipBase renamed baseos-my355's to `/etc/flipbase-release`) |
 | `/etc/os-release` | `ID=basedos`, `NAME="BasedOS"` | both |
 | Init | BusyBox init: `rcS` sysinit, `frontend-session` respawn, `rcK` shutdown. No udev at boot; devtmpfs only (`basedos-udev` runs eudev's udevd for the length of a PortMaster Weston port, whose libinput needs its database). | both |
 | Writable state | `/data` on p2 (ext4): keys, logs, machine-id, update state. tmpfs `/run`, `/tmp`, `/var`. Root is read-only. | my355 |
@@ -160,7 +160,7 @@ The root is one squashfs, the system layer, built on the PC (`tools/wsl/build-ro
 in the build container on any Linux host, `tools/container/`; both have `mksquashfs`), with stock's `SYSTEM` mounted at its `/stock` on the device:
 
 1. **A skeleton and BusyBox:** Alpine's `busybox-static` (aarch64), the same as my355.
-2. **BasedOS's userland:** built from source by Buildroot (`manifest/base.list`; vendor-minimal.md), plus SDL2 with librga, bash and the 32-bit libraries for PortMaster's ports.
+2. **BasedOS's userland:** built from source by Buildroot (`manifest/base.list`; vendor-minimal.md), plus SDL2, the DRM rotation library (with librga), bash and the 32-bit libraries for PortMaster's ports.
 3. **The links into `/stock`:** for each file `manifest/harvest.list` takes from stock (and the libraries those need that BasedOS doesn't have: a Python closure check, ELF `DT_NEEDED` against `SONAME`s, as my355 does), a link to its place in stock's `SYSTEM`; stock's own links among them are kept as they are. The build harvests those files only as a build-time view, for its checks; `usr/share/basedos/stock-links` lists them.
 4. **The BasedOS overlay:** `/init`, inittab, `rcS`, `rcK`, `frontend-session`, `mount-frontend`, `basedos-release`, profile, fstab.
 
@@ -176,11 +176,11 @@ The build fails if a stock file is in the system layer. `prepare-stock` checks t
 - **v0 (done 2026-11-16):** boots to BusyBox init. SSH over Wi-Fi, the card mounted at `/mnt/SDCARD`, frontend probe, splash. No updates, no A/B. Success means BasedOS hands off to a test frontend, then to spruce, whatever spruce does after that.
 - **v1 (mostly done):** power key handling, battery and charging, sleep and audio (spruce's, on BasedOS), `.based` updates (A/B and trial boots, then one layer with stock as the fallback). Left: a USB gadget (adb or storage), the boot log on the card.
 - **v2:** the installer card for users, boot time work (begun: boot-time.md), NextUI.
-- **spruce side (done; spruce-on-gkd.md)** (in the spruce repo, in parallel): a `BASEDOS_TARGET=gkd350hultra` platform checked before the CPU-ID case (the 350H Ultra's `0xd03` cores would otherwise match H700), a PyUI rotation like the RG28XX, and RetroArch on KMS/GBM.
+- **spruce side (done; spruce-on-gkd.md)** (in the spruce repo, in parallel): a `BASEDOS_TARGET=gkd350hultra` platform checked before the CPU-ID case (the 350H Ultra's `0xd03` cores would otherwise match H700), PyUI's `SCREEN_ROTATION` read from `BASEDOS_PANEL_ROTATION_CCW`, and RetroArch on KMS/GBM.
 
 ## Open questions
 
-Answered on the unit: the panel turns 270 (SDL's RGA path, `SCREEN_ROTATION=270` for PyUI); SDL2
+Answered on the unit: the panel is turned for every program by `libbasedos_drm_rotate.so` (RGA, `/etc/ld.so.preload`); SDL2
 KMSDRM on libmali's GBM drives the panel without sway; `bcmdhd` loads in about 0.5 s and joins in
 5 to 9 s with wpa_supplicant and udhcpc; spruce's BasedOS platform takes its releases from
 `theycallmeboxy/BasedOS`.

@@ -1,0 +1,9 @@
+config BR2_PACKAGE_BASEDOS_LIBRGA
+	bool "basedos-librga"
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  Rockchip's librga 1.10.5 (the RGA 2D engine's user-space
+	  library, JeffyCN/mirrors linux-rga-multi, Apache-2.0). The
+	  stock image's 1.3.2 is older than the RK3576 and the
+	  kernel's RGA driver rejects its requests. Used by
+	  basedos-drm-rotate, which loads it at run time.

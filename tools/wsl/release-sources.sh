@@ -81,8 +81,8 @@ busybox/      BusyBox $1, Alpine Linux's busybox-static $1-r$2 (in rootfs.squash
 bash/         bash $BASHVER, GNU's release tarball, unmodified (built by tools/bash/build.sh).
 
 Also in the release, not copyleft (licences in the image under /usr/share/licenses): SDL2 with
-ArkOS's patches (zlib; patches in tools/sdl2/patches/), librga (Apache-2.0), zstd (BSD; its source
-is in buildroot/sources/), Terminus Font (OFL-1.1). Nothing of the stock firmware is in the
+ArkOS's patches (zlib; patches in tools/sdl2/patches/), librga (Apache-2.0), zstd (BSD; their sources
+are in buildroot/sources/), Terminus Font (OFL-1.1). Nothing of the stock firmware is in the
 release: BasedOS uses each device's own stock files in place, linked from /stock.
 EOF
 rm -f "$R/$NAME.tar"

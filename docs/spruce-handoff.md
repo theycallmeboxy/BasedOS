@@ -32,7 +32,7 @@
 2. CPU control for the 4+4 RK3576S (policy0 cpus 0 to 3 up to 2016 MHz,
    policy4 cpus 4 to 7 up to 2208 MHz). It must never take cores 4 to 7 offline.
 3. PyUI on this display: 1440×1600 portrait panel shown landscape
-   (`BASEDOS_PANEL_ROTATION_CCW`), libmali GBM/KMS (no sway in BasedOS),
+   (BasedOS turns the picture for every program; `BASEDOS_PANEL_ROTATION_CCW=0`), libmali GBM/KMS (no sway in BasedOS),
    SDL2 2.32 GLES-only build. Find out why PyUI exits immediately: missing
    Python modules (sdl2, PIL), its 64-bit launcher path, or the display.
 4. Input: `gkd_atom_joypad` (event3), plus gpio-keys for volume and the rk805

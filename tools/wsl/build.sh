@@ -29,8 +29,8 @@ if [ "$(cat "$W/stock-root.build" 2>/dev/null)" != "$(cat "$W/STOCK_BUILD")" ] |
 	cp "$W/STOCK_BUILD" "$W/stock-root.build"
 fi
 
-# sdl2_current <prepared dir> <arch>: 0 if that SDL2 build is of the SDL and librga commits and
-# the patches tools/sdl2 has now (its build-info records them), so it needn't be built again.
+# sdl2_current <prepared dir> <arch>: 0 if that SDL2 build is of the SDL commit and the patches
+# tools/sdl2 has now (its build-info records them), so it needn't be built again.
 sdl2_current() {
 	_i=$1/libSDL2.build-info
 	[ -f "$_i" ] || return 1
@@ -38,10 +38,8 @@ sdl2_current() {
 	[ "${_a:-aarch64}" = "$2" ] || return 1
 	# The 32-bit build loads libpulse (tools/sdl2/build.sh); builds from before that don't.
 	[ "$2" = aarch64 ] || grep -qx 'pulseaudio ON' "$_i" || return 1
-	for _c in SDL_COMMIT:SDL RGA_COMMIT:librga; do
-		_v=$(sed -n "s/^${_c%%:*}=\([0-9a-f]*\).*/\1/p" "$REPO/tools/sdl2/build.sh")
-		grep -q "^${_c#*:} $_v " "$_i" || return 1
-	done
+	_v=$(sed -n 's/^SDL_COMMIT=\([0-9a-f]*\).*/\1/p' "$REPO/tools/sdl2/build.sh")
+	grep -q "^SDL $_v " "$_i" || return 1
 	_n=0
 	for _p in "$REPO"/tools/sdl2/patches/sdl2-patch*; do
 		grep -qx "patch ${_p##*/} $(sha256sum < "$_p" | cut -c1-16)" "$_i" || return 1
@@ -53,7 +51,7 @@ sdl2_current() {
 sdl2_current "$REPO/prepared/sdl2" aarch64 || {
 	echo "--- SDL2 (64-bit): building (missing or out of date)"
 	rm -rf "$REPO/prepared/sdl2"
-	bash "$REPO/tools/sdl2/build.sh" "$STOCK/SYSTEM" "$REPO/prepared/sdl2" 270
+	bash "$REPO/tools/sdl2/build.sh" "$STOCK/SYSTEM" "$REPO/prepared/sdl2"
 }
 # BasedOS's userland (glibc, OpenSSH, wpa_supplicant and wpa_cli, ALSA, ...): about an hour the first
 # time, then only what changed.
@@ -64,7 +62,7 @@ bash "$REPO/tools/buildroot/build.sh" --armhf build
 sdl2_current "$REPO/prepared/sdl2-armhf" armhf || {
 	echo "--- SDL2 (32-bit): building (missing or out of date)"
 	rm -rf "$REPO/prepared/sdl2-armhf"
-	SDL2_ARCH=armhf bash "$REPO/tools/sdl2/build.sh" "$STOCK/SYSTEM" "$REPO/prepared/sdl2-armhf" 270
+	SDL2_ARCH=armhf bash "$REPO/tools/sdl2/build.sh" "$STOCK/SYSTEM" "$REPO/prepared/sdl2-armhf"
 }
 # bash: built again when tools/bash/build.sh names another version than the one in prepared/.
 BASH_VER=$(sed -n 's/^VER=//p' "$REPO/tools/bash/build.sh")

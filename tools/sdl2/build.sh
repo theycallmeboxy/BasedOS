@@ -11,6 +11,10 @@
 # leaves the display mode as it is: KMSDRM always makes them at the mode's size, so recreating
 # them only discarded the frame. An SDL 1.2 game that sets its video mode every frame (A7Xpg)
 # showed nothing but black.
+# Patch 0008 leaves a program's own SIGSEGV/SIGBUS/SIGILL/SIGFPE handler in place, as SDL already
+# does for SIGHUP and SIGPIPE: SDL's console-keyboard cleanup took them over and re-raised the
+# signal without its fault address, so a JIT that recovers from its own faults (PokeDaisy DS's
+# fastmem, started by RetroArch before SDL) crashed on the first one.
 #
 # librga is built here too, from Rockchip's open source (JeffyCN/mirrors linux-rga-multi, 1.10.5,
 # Apache-2.0): the stock image's librga is 1.3.2, older than the RK3576, and the kernel's RGA

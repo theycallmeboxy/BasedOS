@@ -1,0 +1,20 @@
+--- a/src/core/linux/SDL_evdev_kbd.c
++++ b/src/core/linux/SDL_evdev_kbd.c
+@@ -294,6 +294,17 @@
+             continue;
+         }
+ 
++        /* BasedOS: the same for the fault signals. A program may have put a handler there
++         * to recover from faults it causes on purpose: a JIT that leaves part of the guest's
++         * memory unmapped and patches the faulting code (PokeDaisy DS's fastmem, loaded by
++         * RetroArch before SDL starts). Taking it over breaks that: the cleanup below puts
++         * the handler back and raises the signal again, and a raised signal carries no
++         * fault address, so the handler can't tell it from a real crash. */
++        if ((signum == SIGSEGV || signum == SIGBUS || signum == SIGILL || signum == SIGFPE) &&
++            old_action_p->sa_handler != SIG_DFL && old_action_p->sa_handler != SIG_IGN) {
++            continue;
++        }
++
+         new_action = *old_action_p;
+         new_action.sa_flags |= SA_SIGINFO;
+         new_action.sa_sigaction = &kbd_cleanup_signal_action;

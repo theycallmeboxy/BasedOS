@@ -13,7 +13,8 @@ BASEDOS_DRM_ROTATE_LICENSE = MIT
 # only libc: nothing to link against. It is compiled against librga's public headers, which fix
 # the layout of rga_info_t (basedos-librga, which installs them to the staging directory), and
 # librga itself, from the same package, is what the image ships.
-BASEDOS_DRM_ROTATE_DEPENDENCIES = basedos-librga
+# libdrm and host-patchelf are for the libdrm step at the end of this file.
+BASEDOS_DRM_ROTATE_DEPENDENCIES = basedos-librga libdrm host-patchelf
 
 # -z defs: no undefined symbol, so no call into librga that the loader would have to resolve (it
 # would make librga a needed library). The last steps fail the build if the library needs any
@@ -35,3 +36,26 @@ define BASEDOS_DRM_ROTATE_INSTALL_TARGET_CMDS
 endef
 
 $(eval $(generic-package))
+
+# Programs that dlopen libdrm with RTLD_DEEPBIND (PortMaster's Weston pack, Crusty's libcrusty.so)
+# make libdrm's own ioctl bind straight to libc, past the preloaded library, so the picture would
+# draw sideways. So libdrm itself is made to need libbasedos_drm_rotate.so, first in its NEEDED
+# list: the loader reuses the preloaded copy (one per process, so one turn only), and libdrm's
+# deepbind scope finds the library's ioctl before libc's. A finalize hook, not a hook of this
+# package: it runs at the end of every build, after libdrm is installed, also when only libdrm was
+# reinstalled. A libdrm that already has the entry is left alone, and the build fails if the
+# library isn't the first (and only) entry for it afterwards.
+ifeq ($(BR2_PACKAGE_BASEDOS_DRM_ROTATE),y)
+define BASEDOS_DRM_ROTATE_PATCH_LIBDRM
+	f=$$(readlink -f $(TARGET_DIR)/usr/lib/libdrm.so.2) && [ -f "$$f" ] || \
+		{ echo "no libdrm.so.2 in the target" >&2; exit 1; }; \
+	first() { $(TARGET_CROSS)readelf -d "$$f" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | head -n 1; }; \
+	[ "$$(first)" = libbasedos_drm_rotate.so ] || \
+		$(HOST_DIR)/bin/patchelf --add-needed libbasedos_drm_rotate.so "$$f"; \
+	[ "$$(first)" = libbasedos_drm_rotate.so ] || \
+		{ echo "libdrm.so.2 does not need libbasedos_drm_rotate.so first" >&2; exit 1; }; \
+	[ "$$($(TARGET_CROSS)readelf -d "$$f" | grep -c 'NEEDED.*libbasedos_drm_rotate\.so')" = 1 ] || \
+		{ echo "libdrm.so.2 names libbasedos_drm_rotate.so more than once" >&2; exit 1; }
+endef
+TARGET_FINALIZE_HOOKS += BASEDOS_DRM_ROTATE_PATCH_LIBDRM
+endif

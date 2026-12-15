@@ -54,6 +54,12 @@
  * untouched. A program that requires the atomic API cannot run. When the thread that flips has
  * no GL context current (Vulkan renderers, a separate flip thread) there is no wait for the GPU.
  *
+ * A library loaded with RTLD_DEEPBIND (PortMaster's Weston pack loads libdrm that way) binds its
+ * own ioctl calls to libc, past this preloaded library. So the image's libdrm.so.2 is edited at
+ * build time to need this library first (basedos-drm-rotate.mk): the loader reuses the preloaded
+ * copy, and libdrm's scope finds this ioctl before libc's. A deepbound library that is not libdrm
+ * and calls ioctl itself is not covered.
+ *
  * Environment (ignored for set-id programs):
  *   BASEDOS_DRM_ROTATE_DISABLE=1  pass everything through, change nothing
  *   BASEDOS_DRM_ROTATE=cw|ccw     which way a landscape frame is turned onto the panel

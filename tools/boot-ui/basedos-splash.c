@@ -27,8 +27,9 @@
  * Only the wordmark is green; text is neutral, headings and the selected entry amber.
  *
  * The panel's native mode is portrait; the 350H Ultra is held landscape, so on a portrait
- * framebuffer the drawing is turned the way BasedOS's SDL turns frames (-r 270, the default
- * there): landscape pixel (x, y) goes to native (y, H-1-x). -r 90 turns the other way, -r 0
+ * framebuffer the drawing is turned the way BasedOS's DRM rotation library turns frames (-r 270,
+ * the default): landscape pixel (x, y) goes to native (y, H-1-x). The framebuffer is not DRM, so
+ * the library leaves it alone. -r 90 turns the other way, -r 0
  * not at all (a landscape framebuffer is never turned).
  *
  * --centre: nothing but the text, in the middle of a black screen, at the wordmark's size (one line;

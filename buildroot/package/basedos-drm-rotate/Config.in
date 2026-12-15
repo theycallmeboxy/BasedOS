@@ -2,7 +2,9 @@ config BR2_PACKAGE_BASEDOS_DRM_ROTATE
 	bool "basedos-drm-rotate"
 	depends on BR2_INSTALL_LIBSTDCPP
 	depends on !BR2_STATIC_LIBS
+	depends on BR2_TOOLCHAIN_HAS_THREADS # libdrm
 	select BR2_PACKAGE_BASEDOS_LIBRGA
+	select BR2_PACKAGE_LIBDRM
 	help
 	  libbasedos_drm_rotate.so, preloaded into every dynamic program
 	  (/etc/ld.so.preload): it wraps libc's ioctl() for DRM, shows the

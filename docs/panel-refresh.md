@@ -41,13 +41,39 @@ Rockchip's own CRTC properties (`variable refresh rate`, `min refresh rate`, `ma
 `min-refresh-rate`/`max-refresh-rate`, which the vendor DSI driver reads for this feature; not
 tried yet. Whole hertz would also not reach 59.73.
 
+## In place, with the frontend on screen
+
+Two registers set the vertical timing (names from Rockchip's open 6.1 kernel,
+`rockchip_vop2_reg.c` and `dw-mipi-dsi2-rockchip.c`; the VOP2 version register reads
+`0x50199765`, RK3576):
+
+| Register | Address | Value at 60 Hz |
+|---|---|---|
+| VOP2 VP0 `DSP_VTOTAL_VS_END` (vtotal 31:16, `sw_dsp_vtotal_imd` 15, vsync end 12:0) | `0x27d00c50` | `0x0672000a` (1650, 10) |
+| DSI2 `IPI_VID_VFP_MAN_CFG` (lines 12:0; RK3576 allows up to 8191) | `0x27d8033c` | 30 |
+
+`tools/dev/regdump.py` reads them through `/dev/mem` (`CONFIG_STRICT_DEVMEM` without
+`IO_STRICT_DEVMEM` leaves MMIO open to root). `tools/dev/retime-probe.py` and
+`refresh-probe.py inplace` write them at a vblank:
+
+- vtotal alone with VP0 config done (`0x27d00000` = `0x00010001`): not applied, still 60 Hz.
+- vtotal with `sw_dsp_vtotal_imd` set: applied at once. Rockchip's driver sets that bit for its
+  own VRR. The DSI host's front porch is set to match; with it alone the rate did not change
+  and the kernel logged nothing.
+- Measured with a game-like page-flip loop holding the display, rate shown on screen: 59.720,
+  55.009 and 50.008 Hz, back to 60.009 between each, 2098 frames, none dropped, no kernel
+  messages. Clean on the panel at every rate and at every switch (no flash, tear or roll).
+
+A modeset rewrites both registers from the mode, so a frontend or game setting its mode puts
+the panel back to stock by itself.
+
 ## What follows
 
 A setting any program can write while a game holds the display needs the kernel. Options:
 
-1. A BasedOS module providing `/sys/kernel/basedos_panel/` that rewrites the vertical timing in
-   place (VOP2 video port vtotal and vertical front porch, and the DSI host's vertical timing),
-   latched in vertical blanking, as BaseOS does with the H700's TCON. Fine steps, no blanking.
-   Register layouts come from Rockchip's open 6.1 kernel; the stock kernel's own code is closed.
+1. A BasedOS module providing `/sys/kernel/basedos_panel/` that writes the two registers above
+   in vertical blanking, as BaseOS does with the H700's TCON. Fine steps, no blanking: shown to
+   work from userspace (above). Still to settle: building a module that loads on the stock kernel,
+   syncing to vblank inside the kernel, restoring on suspend, and the safe range.
 2. Rockchip's VRR with `min-refresh-rate`/`max-refresh-rate` added to the panel DT: maybe seamless,
    whole hertz only, and still needs the DRM master to set the property.

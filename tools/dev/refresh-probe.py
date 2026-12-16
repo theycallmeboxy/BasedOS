@@ -11,7 +11,7 @@
 # It re-executes itself with BASEDOS_DRM_ROTATE_DISABLE=1 (the rotation library refuses
 # atomic and reports a landscape mode). Uses legacy (non-atomic) calls only.
 # Always restores the original mode, VRR properties, FBs and master on exit.
-import argparse, ctypes, errno, fcntl, mmap, os, signal, statistics, sys, time
+import argparse, ctypes, errno, fcntl, mmap, os, signal, statistics, struct, sys, time
 
 U32P = ctypes.POINTER(ctypes.c_uint32)
 
@@ -221,6 +221,60 @@ def draw_band(b, y):
         ctypes.memset(b.addr + r * b.pitch, WHITE, BAND_BYTES)
     b.last_y = y
 
+
+# ---- in-place retiming through /dev/mem (method "inplace") ----
+VOP_BASE, VOP_VTOTAL, VOP_CFG_DONE = 0x27d00000, 0xc50, 0x000
+DSI_BASE, DSI_VFP = 0x27d80000, 0x33c
+
+class Regs:
+    def __init__(self):
+        fd = os.open("/dev/mem", os.O_RDWR | os.O_SYNC)
+        self.vop = mmap.mmap(fd, 0x1000, mmap.MAP_SHARED, mmap.PROT_READ | mmap.PROT_WRITE, offset=VOP_BASE)
+        self.dsi = mmap.mmap(fd, 0x1000, mmap.MAP_SHARED, mmap.PROT_READ | mmap.PROT_WRITE, offset=DSI_BASE)
+        self.orig_v = self.rd(self.vop, VOP_VTOTAL)
+        self.orig_f = self.rd(self.dsi, DSI_VFP)
+    @staticmethod
+    def rd(m, o): return struct.unpack_from("<I", m, o)[0]
+    @staticmethod
+    def wr(m, o, v): struct.pack_into("<I", m, o, v)
+    def set_vtotal(self, vtotal):
+        vfp = self.orig_f + (vtotal - (self.orig_v >> 16))
+        imd = 0x8000 if vtotal != (self.orig_v >> 16) else 0   # sw_dsp_vtotal_imd: apply at once
+        self.wr(self.vop, VOP_VTOTAL, (vtotal << 16) | (self.orig_v & 0x7fff) | imd)
+        self.wr(self.vop, VOP_CFG_DONE, (1 << 16) | 1)
+        self.wr(self.dsi, DSI_VFP, vfp)
+    def restore(self):
+        self.wr(self.vop, VOP_VTOTAL, self.orig_v)
+        self.wr(self.vop, VOP_CFG_DONE, (1 << 16) | 1)
+        self.wr(self.dsi, DSI_VFP, self.orig_f)
+
+# Seven-segment digits drawn in the landscape picture the user sees: the panel is "Left Side
+# Up", so landscape (X right, Y down) is panel (x = Y, y = H - 1 - X).
+SEG = {"0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd",
+       "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg"}
+DW, DH, T = 70, 140, 16            # digit width, height, stroke
+TEXT_X, TEXT_Y = 1060, 1270        # landscape origin: bottom right, clear of the band and block
+
+def land_rect(b, x0, y0, x1, y1, color):
+    # landscape rectangle -> panel rows y = H-1-X for X in [x0, x1), columns x in [y0, y1)
+    for X in range(x0, x1):
+        ctypes.memset(b.addr + (H - 1 - X) * b.pitch + y0 * 4, color, (y1 - y0) * 4)
+
+def draw_text(b, text):
+    land_rect(b, TEXT_X - 20, TEXT_Y - 20, TEXT_X + 520, TEXT_Y + DH + 20, DARK)
+    x = TEXT_X
+    for ch in text:
+        if ch == ".":
+            land_rect(b, x, TEXT_Y + DH - T, x + T, TEXT_Y + DH, WHITE)
+            x += T + 20
+            continue
+        for sgm in SEG[ch]:
+            r = {"a": (0, 0, DW, T), "b": (DW - T, 0, DW, DH // 2), "c": (DW - T, DH // 2, DW, DH),
+                 "d": (0, DH - T, DW, DH), "e": (0, DH // 2, T, DH), "f": (0, 0, T, DH // 2),
+                 "g": (0, DH // 2 - T // 2, DW, DH // 2 + T // 2)}[sgm]
+            land_rect(b, x + r[0], TEXT_Y + r[1], x + r[2], TEXT_Y + r[3], WHITE)
+        x += DW + 25
+
 def vblank_type(idx):
     t = VBLANK_RELATIVE
     if idx == 1:
@@ -240,8 +294,8 @@ def wait_vblank(fd, vtype):
 
 def main():
     ap = argparse.ArgumentParser(description="Change the panel refresh rate and measure it.")
-    ap.add_argument("method", choices=["mode", "vrr", "none"])
-    ap.add_argument("args", nargs="*", help="mode: <vtotal> [htotal]; vrr: <hz>")
+    ap.add_argument("method", choices=["mode", "vrr", "none", "inplace"])
+    ap.add_argument("args", nargs="*", help="mode: <vtotal> [htotal]; vrr: <hz>; inplace: <vtotal> ...")
     ap.add_argument("--seconds", type=float, default=10)
     ap.add_argument("--step", type=int, default=16, help="band rows per frame (default 16)")
     ap.add_argument("--card", default="/dev/dri/card0")
@@ -260,6 +314,8 @@ def main():
         ap.error("mode needs <vtotal> [htotal]")
     if a.method == "vrr" and len(a.args) != 1:
         ap.error("vrr needs <hz>")
+    if a.method == "inplace" and not a.args:
+        ap.error("inplace needs one or more <vtotal>")
     if a.method == "none" and a.args:
         ap.error("none takes no arguments")
 
@@ -327,6 +383,15 @@ def main():
     if prop_plan:
         print("would set: " + ", ".join(f"{n}={v} (id {ids[n]})" for n, v in prop_plan))
 
+    phases = []             # (seconds, vtotal) for inplace
+    if a.method == "inplace":
+        base_vt = orig_mode.vtotal
+        phases.append((4.0, base_vt))
+        for v in a.args:
+            phases += [(8.0, int(v, 0)), (3.0, base_vt)]
+        a.seconds = sum(p[0] for p in phases)
+        for secs, vt in phases:
+            print(f"phase {secs:.0f} s at vtotal {vt}: {orig_mode.clock * 1000.0 / (orig_mode.htotal * vt):.3f} Hz")
     if a.dry_run:
         print("dry run: no master taken, nothing changed")
         return
@@ -368,7 +433,14 @@ def main():
             if rc != 0:
                 errors.append(f"set {n}={v}: rc {rc}{e}")
 
-        end = time.monotonic() + a.seconds
+        regs = Regs() if phases else None
+        if regs:
+            state["regs"] = regs
+            if regs.orig_v >> 16 != orig_mode.vtotal:
+                raise RuntimeError(f"VOP vtotal {regs.orig_v >> 16} != mode vtotal {orig_mode.vtotal}")
+        phase_i, phase_end, phase_log = -1, 0.0, []
+        start = time.monotonic()
+        end = start + a.seconds
         n = 0
         prev_seq = prev_t = None
         skip = 10
@@ -380,6 +452,18 @@ def main():
                     break
                 continue
             seq, t = vbr
+            if regs and time.monotonic() >= phase_end and phase_i + 1 < len(phases):
+                phase_i += 1
+                secs, vt = phases[phase_i]
+                regs.set_vtotal(vt)
+                hz = orig_mode.clock * 1000.0 / (orig_mode.htotal * vt)
+                label = f"{hz:05.2f}"
+                for b in bufs:
+                    draw_text(b, label)
+                phase_end = time.monotonic() + secs
+                phase_log.append([label, seq, t, None, None])
+                if len(phase_log) > 1:
+                    phase_log[-2][3], phase_log[-2][4] = seq, t
             if first_seq is None:
                 first_seq, first_t = seq, t
             if prev_seq is not None and seq != prev_seq:
@@ -407,6 +491,9 @@ def main():
     finally:
         # ---- restore, always ----
         try:
+            if state.get("regs"):
+                state["regs"].restore()
+                print("restored registers")
             if state["props_touched"]:
                 for n in ["VRR_ENABLED", "variable refresh rate", "min refresh rate", "max refresh rate"]:
                     rc = drm.drmModeObjectSetProperty(fd, a.crtc, OBJ_CRTC, ids[n], restore_vals[n])
@@ -438,6 +525,12 @@ def main():
         print(f"measured rate (whole run, {span} vblanks over {last_t-first_t:.3f} s): {span/(last_t-first_t):.3f} Hz")
         vblanks = span + 1
         print(f"frames flipped: {frames}, vblanks seen: {vblanks}, dropped: {max(0, vblanks - frames)}")
+    if a.method == "inplace":
+        if phase_log and phase_log[-1][3] is None:
+            phase_log[-1][3], phase_log[-1][4] = last_seq, last_t
+        for label, s0, t0, s1, t1 in phase_log:
+            if s1 is not None and t1 and t1 > t0:
+                print(f"phase {label}: measured {((s1 - s0) & 0xffffffff) / (t1 - t0):.3f} Hz over {t1 - t0:.1f} s")
     print(f"errors: {len(errors)}")
     for e in errors[:20]:
         print("  " + e)

@@ -126,9 +126,11 @@ def mode_str(m):
             f"v={m.vdisplay}/{m.vsync_start}/{m.vsync_end}/{m.vtotal} vrefresh={m.vrefresh} "
             f"flags=0x{m.flags:x} type=0x{m.type:x} -> {rate(m):.3f} Hz")
 
-def retime(orig, vtotal, htotal=None):
+def retime(orig, vtotal, htotal=None, clock=None):
     m = ModeInfo()
     ctypes.memmove(ctypes.byref(m), ctypes.byref(orig), ctypes.sizeof(ModeInfo))
+    if clock:
+        m.clock = clock               # pixel clock in kHz: the driver sets dclk and the DSI lane rate from it
     if vtotal:
         d = vtotal - orig.vtotal      # move the front porch: sync position follows the end of the active area
         m.vsync_start += d
@@ -251,7 +253,7 @@ class Regs:
 # Seven-segment digits drawn in the landscape picture the user sees: the panel is "Left Side
 # Up", so landscape (X right, Y down) is panel (x = Y, y = H - 1 - X).
 SEG = {"0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd",
-       "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg"}
+       "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg", " ": "", "-": "g"}
 DW, DH, T = 70, 140, 16            # digit width, height, stroke
 TEXT_X, TEXT_Y = 1060, 1270        # landscape origin: bottom right, clear of the band and block
 
@@ -260,19 +262,22 @@ def land_rect(b, x0, y0, x1, y1, color):
     for X in range(x0, x1):
         ctypes.memset(b.addr + (H - 1 - X) * b.pitch + y0 * 4, color, (y1 - y0) * 4)
 
-def draw_text(b, text):
-    land_rect(b, TEXT_X - 20, TEXT_Y - 20, TEXT_X + 520, TEXT_Y + DH + 20, DARK)
-    x = TEXT_X
+def draw_text(b, text, X0=None, Y0=None, clear=True):
+    X0 = TEXT_X if X0 is None else X0
+    Y0 = TEXT_Y if Y0 is None else Y0
+    if clear:
+        land_rect(b, X0 - 20, Y0 - 20, min(X0 + 520, H), Y0 + DH + 20, DARK)
+    x = X0
     for ch in text:
         if ch == ".":
-            land_rect(b, x, TEXT_Y + DH - T, x + T, TEXT_Y + DH, WHITE)
+            land_rect(b, x, Y0 + DH - T, x + T, Y0 + DH, WHITE)
             x += T + 20
             continue
         for sgm in SEG[ch]:
             r = {"a": (0, 0, DW, T), "b": (DW - T, 0, DW, DH // 2), "c": (DW - T, DH // 2, DW, DH),
                  "d": (0, DH - T, DW, DH), "e": (0, DH // 2, T, DH), "f": (0, 0, T, DH // 2),
                  "g": (0, DH // 2 - T // 2, DW, DH // 2 + T // 2)}[sgm]
-            land_rect(b, x + r[0], TEXT_Y + r[1], x + r[2], TEXT_Y + r[3], WHITE)
+            land_rect(b, x + r[0], Y0 + r[1], x + r[2], Y0 + r[3], WHITE)
         x += DW + 25
 
 def vblank_type(idx):
@@ -297,6 +302,9 @@ def main():
     ap.add_argument("method", choices=["mode", "vrr", "none", "inplace"])
     ap.add_argument("args", nargs="*", help="mode: <vtotal> [htotal]; vrr: <hz>; inplace: <vtotal> ...")
     ap.add_argument("--seconds", type=float, default=10)
+    ap.add_argument("--label", help="title card text: digits, '.', ' ', '-'; '/' starts a second line")
+    ap.add_argument("--static", action="store_true", help="no moving band (title card)")
+    ap.add_argument("--clock", type=int, help="mode: pixel clock in kHz (default: unchanged)")
     ap.add_argument("--step", type=int, default=16, help="band rows per frame (default 16)")
     ap.add_argument("--card", default="/dev/dri/card0")
     ap.add_argument("--crtc", type=int, default=73)
@@ -353,7 +361,7 @@ def main():
     if a.method == "mode":
         vt = int(a.args[0], 0)
         ht = int(a.args[1], 0) if len(a.args) > 1 else None
-        new_mode, r = retime(orig_mode, vt, ht)
+        new_mode, r = retime(orig_mode, vt, ht, a.clock)
         print("new mode:      " + mode_str(new_mode))
         print(f"computed rate: {r:.3f} Hz")
     elif a.method == "vrr":
@@ -411,6 +419,13 @@ def main():
     intervals, frames, first_seq, last_seq, first_t, last_t = [], 0, None, None, None, None
     try:
         bufs = [make_buf(fd), make_buf(fd)]
+        if a.label:
+            for b in bufs:
+                for k, line in enumerate(a.label.split("/")):
+                    draw_text(b, line, 500, 420 + k * (DH + 80), clear=False)
+        if new_mode is not None:
+            for b in bufs:
+                draw_text(b, f"{rate(new_mode):05.1f}" if rate(new_mode) >= 99.95 else f"{rate(new_mode):05.2f}")
         draw_band(bufs[0], 0)
         conn = (c_u32 * 1)(a.connector)
         # first scan-out of our buffer with the ORIGINAL mode, so the apply-mode step is a clean change
@@ -474,7 +489,8 @@ def main():
             last_seq, last_t = seq, t
             n += 1
             back = 1 - front
-            draw_band(bufs[back], (n * a.step) % H)
+            if not a.static:
+                draw_band(bufs[back], (n * a.step) % H)
             rc = drm.drmModePageFlip(fd, a.crtc, bufs[back].fb.value, 0, None)
             if rc != 0:
                 e1 = err()

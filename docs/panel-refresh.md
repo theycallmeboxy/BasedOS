@@ -67,6 +67,36 @@ Two registers set the vertical timing (names from Rockchip's open 6.1 kernel,
 A modeset rewrites both registers from the mode, so a frontend or game setting its mode puts
 the panel back to stock by itself.
 
+## Above 60 Hz: pixel clock
+
+A full mode change with a higher pixel clock (`refresh-probe.py mode <vtotal> <htotal> --clock
+<kHz>`, a 3 s title card at 60 Hz before each test). `dclk_vp0` comes from GPLL (1188 MHz) by a
+whole divider, so the clock can only be 1188/N MHz: 169.7 (/7), 198 (/6), 237.6 (/5), 297 (/4),
+396 (/3). The DSI2 driver sets the lane rate to pclk x 24 / 4 lanes x 10/9 (burst mode), capped at
+the RK3576's 2.5 Gbit/s.
+
+| Rate | Clock | htotal x vtotal | Lane rate | Panel |
+|---|---|---|---|---|
+| 70.01 | 198 | 1714 x 1650 | 1.32 Gbit/s | clean |
+| 84.01 | 237.6 | 1714 x 1650 | 1.58 | clean |
+| 90.01 | 237.6 | 1596 x 1654 (porches cut) | 1.58 | broken |
+| 90.00 | 297 | 2000 x 1650 | 1.98 | clean |
+| 100.0 | 297 | 1800 x 1650 | 1.98 | clean |
+| 105.02 | 297 | 1714 x 1650 | 1.98 | clean |
+| 114.51 | 297 | 1600 x 1621 (porches cut) | 1.98 | broken |
+| 89.96 | 396 | 2667 x 1650 | 2.50 | black |
+| 104.99 | 396 | 2286 x 1650 | 2.50 | black |
+| 120.00 | 396 | 2000 x 1650 | 2.50 | black |
+| 120.02 | 396 | 1714 x 1925 | 2.50 | black |
+| 140.02 | 396 | 1714 x 1650 | 2.50 | black |
+
+The panel needs its stock porches (or longer); cutting them breaks the picture. At a 1.98 Gbit/s
+lane rate it shows 90, 100 and 105 Hz cleanly. At 2.5 Gbit/s it shows nothing, even at rates
+that work at 1.98: the lane rate is the limit, not the refresh rate. The driver reads
+`rockchip,lane-rate` from the DSI node to fix the lane rate instead of deriving it from the
+clock. With about 2 Gbit/s fixed, 396 MHz and 2000 x 1650 (120 Hz) leaves a 5.05 us line for
+about 4.4 us of burst data: worth a try, as a DTB change (one reboot per lane rate).
+
 ## What follows
 
 A setting any program can write while a game holds the display needs the kernel. Options:

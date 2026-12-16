@@ -18,6 +18,9 @@
 #include <linux/io.h>
 #include <linux/of.h>
 #include <linux/of_address.h>
+#include <linux/of_platform.h>
+#include <linux/platform_device.h>
+#include <linux/pm_runtime.h>
 #include <linux/clk.h>
 #include <linux/workqueue.h>
 #include <linux/suspend.h>
@@ -45,6 +48,7 @@
 
 static void __iomem *vop, *dsi;
 static struct clk *dclk;
+static struct device *vop_dev, *dsi_dev;
 static struct kobject *kobj;
 
 static DEFINE_MUTEX(lock);
@@ -55,6 +59,27 @@ static bool allow_unsafe;
 static unsigned int revert_ms;
 static struct delayed_work revert_work;
 static struct notifier_block pm_nb;
+
+/*
+ * Registers of a power-gated block can hang the bus when read: touch them only while both the
+ * VOP and the DSI host are runtime-active (and stay so until hw_put()). Never wakes anything.
+ */
+static int hw_get(void)
+{
+	if (pm_runtime_get_if_in_use(vop_dev) <= 0)
+		return -EBUSY;
+	if (pm_runtime_get_if_in_use(dsi_dev) <= 0) {
+		pm_runtime_put(vop_dev);
+		return -EBUSY;
+	}
+	return 0;
+}
+
+static void hw_put(void)
+{
+	pm_runtime_put(dsi_dev);
+	pm_runtime_put(vop_dev);
+}
 
 static inline u32 vrd(u32 off) { return readl(vop + off); }
 static inline void vwr(u32 off, u32 v) { writel(v, vop + off); }
@@ -153,27 +178,42 @@ static int restore_stock_locked(void)
 
 	if (!last_written)
 		return 0;
-	if (port_active()) {
-		/* Port is off: a modeset will rewrite everything. */
+	if (hw_get()) {
+		/* Powered down: a modeset will rewrite everything. */
 		last_written = 0;
 		return 0;
 	}
+	if (port_active()) {
+		last_written = 0;
+		hw_put();
+		return 0;
+	}
 	ret = write_vtotal(stock_vs_reg | VTOTAL_IMD);
-	if (ret)
+	if (ret) {
+		hw_put();
 		return ret;
+	}
 	msleep(25);	/* one frame, then drop the immediate bit again */
 	vwr(VOP_VP0_VTOTAL_VS_END, stock_vs_reg);
 	vwr(VOP_REG_CFG_DONE, 0x00010001);
 	set_vfp(stock_vfp);
 	last_written = 0;
+	hw_put();
 	return 0;
 }
 
 static void restore_stock_nolock_cancel(void)
 {
 	mutex_lock(&lock);
-	if (stock_valid && sync_state() == 0 && last_written)
-		restore_stock_locked();
+	if (stock_valid && last_written) {
+		if (hw_get()) {
+			last_written = 0;
+		} else {
+			if (sync_state() == 0 && last_written)
+				restore_stock_locked();
+			hw_put();
+		}
+	}
 	mutex_unlock(&lock);
 }
 
@@ -237,6 +277,26 @@ static void arm_revert(void)
 
 /* ---- sysfs ---- */
 
+/* Stock back, from a sysfs write. Under lock. */
+static int reset_locked(void)
+{
+	int ret = 0;
+
+	if (stock_valid && last_written) {
+		if (hw_get()) {
+			last_written = 0;	/* powered down: a modeset restores the timing */
+		} else {
+			ret = sync_state();
+			if (!ret)
+				ret = restore_stock_locked();
+			hw_put();
+		}
+	}
+	if (!ret)
+		cancel_delayed_work(&revert_work);
+	return ret;
+}
+
 static ssize_t refresh_mhz_show(struct kobject *k, struct kobj_attribute *a, char *buf)
 {
 	unsigned long pclk;
@@ -244,13 +304,17 @@ static ssize_t refresh_mhz_show(struct kobject *k, struct kobj_attribute *a, cha
 	int ret;
 
 	mutex_lock(&lock);
-	ret = port_active();
-	if (!ret)
-		ret = pclk_get(&pclk);
+	ret = hw_get();
 	if (!ret) {
-		ht = live_htotal();
-		vt = live_vtotal();
-		ret = sprintf(buf, "%u\n", rate_mhz(pclk, ht, vt));
+		ret = port_active();
+		if (!ret)
+			ret = pclk_get(&pclk);
+		if (!ret) {
+			ht = live_htotal();
+			vt = live_vtotal();
+			ret = sprintf(buf, "%u\n", rate_mhz(pclk, ht, vt));
+		}
+		hw_put();
 	}
 	mutex_unlock(&lock);
 	return ret;
@@ -267,15 +331,15 @@ static ssize_t refresh_mhz_store(struct kobject *k, struct kobj_attribute *a,
 	strim(tmp);
 	mutex_lock(&lock);
 	if (!strcmp(tmp, "0") || !strcmp(tmp, "stock") || !strcmp(tmp, "reset")) {
-		ret = sync_state();
-		if (!ret)
-			ret = restore_stock_locked();
-		if (!ret)
-			cancel_delayed_work(&revert_work);
+		ret = reset_locked();
 	} else {
 		ret = kstrtou32(tmp, 10, &mhz);
 		if (!ret)
+			ret = hw_get();
+		if (!ret) {
 			ret = set_rate(mhz);
+			hw_put();
+		}
 		if (!ret)
 			arm_revert();
 	}
@@ -297,6 +361,9 @@ static ssize_t val_show(struct kobject *k, struct kobj_attribute *a, char *buf)
 		!strcmp(a->attr.name, "safe_max_mhz") ? V_SAFE_MAX :
 		!strcmp(a->attr.name, "min_mhz") ? V_MIN : V_MAX;
 	mutex_lock(&lock);
+	ret = hw_get();
+	if (ret)
+		goto out;
 	ret = sync_state();
 	if (!ret)
 		ret = pclk_get(&pclk);
@@ -312,6 +379,8 @@ static ssize_t val_show(struct kobject *k, struct kobj_attribute *a, char *buf)
 		}
 		ret = sprintf(buf, "%u\n", v);
 	}
+	hw_put();
+out:
 	mutex_unlock(&lock);
 	return ret;
 }
@@ -368,11 +437,7 @@ static ssize_t reset_store(struct kobject *k, struct kobj_attribute *a,
 	if (!n || buf[0] != '1')
 		return -EINVAL;
 	mutex_lock(&lock);
-	ret = sync_state();
-	if (!ret)
-		ret = restore_stock_locked();
-	if (!ret)
-		cancel_delayed_work(&revert_work);
+	ret = reset_locked();
 	mutex_unlock(&lock);
 	return ret ? ret : n;
 }
@@ -381,10 +446,11 @@ static ssize_t info_show(struct kobject *k, struct kobj_attribute *a, char *buf)
 {
 	unsigned long pclk = 0;
 	u32 ht = 0, vt = 0, mn = 0, mx = 0, cur = 0, st = 0;
-	int active, len = 0;
+	int active, hw, len = 0;
 
 	mutex_lock(&lock);
-	active = port_active() == 0;
+	hw = hw_get() == 0;
+	active = hw && port_active() == 0;
 	if (active && !sync_state()) {
 		pclk = clk_get_rate(dclk);
 		ht = live_htotal();
@@ -401,19 +467,21 @@ static ssize_t info_show(struct kobject *k, struct kobj_attribute *a, char *buf)
 	len += sprintf(buf + len, "VTOTAL=%u\n", vt);
 	len += sprintf(buf + len, "STOCK_VTOTAL=%u\n", stock_valid ? stock_vtotal : 0);
 	len += sprintf(buf + len, "STOCK_VFP=%u\n", stock_valid ? stock_vfp : 0);
-	len += sprintf(buf + len, "DSI_VFP=%u\n", readl(dsi + DSI_IPI_VID_VFP_MAN_CFG) & 0x1fff);
-	len += sprintf(buf + len, "VCNT=%u\n", (vrd(VOP_SYS_STATUS0) >> 16) & 0x1fff);
+	len += sprintf(buf + len, "DSI_VFP=%u\n", hw ? readl(dsi + DSI_IPI_VID_VFP_MAN_CFG) & 0x1fff : 0);
+	len += sprintf(buf + len, "VCNT=%u\n", hw ? (vrd(VOP_SYS_STATUS0) >> 16) & 0x1fff : 0);
 	len += sprintf(buf + len, "REFRESH_MHZ=%u\n", cur);
 	len += sprintf(buf + len, "STOCK_MHZ=%u\n", st);
 	len += sprintf(buf + len, "MIN_MHZ=%u\n", mn);
 	len += sprintf(buf + len, "MAX_MHZ=%u\n", mx);
 	len += sprintf(buf + len, "ALLOW_UNSAFE=%d\n", allow_unsafe);
 	len += sprintf(buf + len, "REVERT_MS=%u\n", revert_ms);
-	len += sprintf(buf + len, "REG_DSP_CTRL=0x%08x\n", vrd(VOP_VP0_DSP_CTRL));
-	len += sprintf(buf + len, "REG_HTOTAL_HS_END=0x%08x\n", vrd(VOP_VP0_HTOTAL_HS_END));
-	len += sprintf(buf + len, "REG_VTOTAL_VS_END=0x%08x\n", vrd(VOP_VP0_VTOTAL_VS_END));
-	len += sprintf(buf + len, "REG_VACT_ST_END=0x%08x\n", vrd(VOP_VP0_VACT_ST_END));
-	len += sprintf(buf + len, "REG_SYS_STATUS0=0x%08x\n", vrd(VOP_SYS_STATUS0));
+	len += sprintf(buf + len, "REG_DSP_CTRL=0x%08x\n", hw ? vrd(VOP_VP0_DSP_CTRL) : 0);
+	len += sprintf(buf + len, "REG_HTOTAL_HS_END=0x%08x\n", hw ? vrd(VOP_VP0_HTOTAL_HS_END) : 0);
+	len += sprintf(buf + len, "REG_VTOTAL_VS_END=0x%08x\n", hw ? vrd(VOP_VP0_VTOTAL_VS_END) : 0);
+	len += sprintf(buf + len, "REG_VACT_ST_END=0x%08x\n", hw ? vrd(VOP_VP0_VACT_ST_END) : 0);
+	len += sprintf(buf + len, "REG_SYS_STATUS0=0x%08x\n", hw ? vrd(VOP_SYS_STATUS0) : 0);
+	if (hw)
+		hw_put();
 	mutex_unlock(&lock);
 	return len;
 }
@@ -444,7 +512,8 @@ static int pm_cb(struct notifier_block *nb, unsigned long ev, void *p)
 	return NOTIFY_DONE;
 }
 
-static void __iomem *map_node(const char *compat, struct device_node **np_out)
+static void __iomem *map_node(const char *compat, struct device_node **np_out,
+			      struct device **dev_out)
 {
 	struct device_node *np = of_find_compatible_node(NULL, NULL, compat);
 	void __iomem *p;
@@ -454,8 +523,19 @@ static void __iomem *map_node(const char *compat, struct device_node **np_out)
 		return NULL;
 	}
 	p = of_iomap(np, 0);
-	if (!p)
+	if (!p) {
 		pr_err("cannot map %s\n", compat);
+	} else {
+		struct platform_device *pdev = of_find_device_by_node(np);
+
+		if (!pdev) {
+			pr_err("no platform device for %s\n", compat);
+			iounmap(p);
+			p = NULL;
+		} else {
+			*dev_out = &pdev->dev;
+		}
+	}
 	if (np_out && p)
 		*np_out = np;
 	else
@@ -468,10 +548,10 @@ static int __init panel_init(void)
 	struct device_node *vnp = NULL;
 	int ret;
 
-	vop = map_node("rockchip,rk3576-vop", &vnp);
+	vop = map_node("rockchip,rk3576-vop", &vnp, &vop_dev);
 	if (!vop)
 		return -ENODEV;
-	dsi = map_node("rockchip,rk3576-mipi-dsi2", NULL);
+	dsi = map_node("rockchip,rk3576-mipi-dsi2", NULL, &dsi_dev);
 	if (!dsi) {
 		of_node_put(vnp);
 		ret = -ENODEV;
@@ -499,12 +579,17 @@ static int __init panel_init(void)
 		goto err_sysfs;
 
 	mutex_lock(&lock);
-	if (sync_state() == 0)
-		pr_info("loaded: stock vtotal %u, vfp %u, pclk %lu Hz, %u mHz\n", stock_vtotal,
-			stock_vfp, clk_get_rate(dclk),
-			rate_mhz(clk_get_rate(dclk), live_htotal(), stock_vtotal));
-	else
-		pr_info("loaded: video port 0 is off, stock timing is captured on first use\n");
+	if (hw_get() == 0) {
+		if (sync_state() == 0)
+			pr_info("loaded: stock vtotal %u, vfp %u, pclk %lu Hz, %u mHz\n",
+				stock_vtotal, stock_vfp, clk_get_rate(dclk),
+				rate_mhz(clk_get_rate(dclk), live_htotal(), stock_vtotal));
+		else
+			pr_info("loaded: video port 0 is off, stock timing is captured on first use\n");
+		hw_put();
+	} else {
+		pr_info("loaded: display is powered down, stock timing is captured on first use\n");
+	}
 	mutex_unlock(&lock);
 	return 0;
 
@@ -516,8 +601,10 @@ err_clk:
 	clk_put(dclk);
 err_dsi:
 	iounmap(dsi);
+	put_device(dsi_dev);
 err_vop:
 	iounmap(vop);
+	put_device(vop_dev);
 	return ret;
 }
 
@@ -531,6 +618,8 @@ static void __exit panel_exit(void)
 	clk_put(dclk);
 	iounmap(dsi);
 	iounmap(vop);
+	put_device(dsi_dev);
+	put_device(vop_dev);
 	pr_info("unloaded\n");
 }
 

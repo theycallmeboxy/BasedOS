@@ -145,3 +145,13 @@ module signing, no Android KABI or struct randomisation in the stock config. It 
 in-place retime above from `/sys/kernel/basedos_panel/` (millihertz): at a scan line inside
 the active area it writes vtotal with `sw_dsp_vtotal_imd` and the DSI front porch, and puts
 stock back by itself on a modeset, `reset`, `revert_ms`, suspend or unload.
+
+Registers are touched only while the VOP and the DSI host are runtime-active
+(`pm_runtime_get_if_in_use`); otherwise reads report `ACTIVE=0` and writes return `EBUSY`.
+
+Tested on the unit (2026-12-15), spruce's menu on screen, rate measured from vblank timestamps:
+59727, 55000, 50000 and 61000 mHz measure 59.721, 55.007, 50.009 and 61.008 Hz; `reset` back to
+60.010. Out-of-range writes return `EINVAL`; `allow_unsafe` opens 12.088 Hz (30000 measured
+29.996). `revert_ms` restores stock after the set time; writing 0 cancels it. Sleep with the
+panel at 50 Hz (spruce's sleep, RTC wake): back at 60.010 Hz after wake, DSI front porch 30, and
+the next write (55000) and `reset` work. `rmmod` leaves the registers at stock.

@@ -28,3 +28,5 @@ Image.*
 SYSTEM
 KERNEL
 *.stock
+# kernel/ (BasedOS's own module sources) is not stock's KERNEL file; the match is case-insensitive on Windows.
+!/kernel/

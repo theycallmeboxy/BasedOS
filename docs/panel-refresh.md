@@ -135,3 +135,13 @@ A setting any program can write while a game holds the display needs the kernel.
    syncing to vblank inside the kernel, restoring on suspend, and the safe range.
 2. Rockchip's VRR with `min-refresh-rate`/`max-refresh-rate` added to the panel DT: maybe seamless,
    whole hertz only, and still needs the DRM master to set the property.
+
+## Module: basedos_panel.ko
+
+`kernel/basedos-panel/basedos_panel.c`, built by `tools/wsl/build-panel-module.sh` against
+Rockchip's open `develop-6.1` tree with the stock kernel's own config (read out of the stock
+Image), release `6.1.118`, vermagic `6.1.118 SMP mod_unload aarch64`. No modversions, no
+module signing, no Android KABI or struct randomisation in the stock config. It does the
+in-place retime above from `/sys/kernel/basedos_panel/` (millihertz): at a scan line inside
+the active area it writes vtotal with `sw_dsp_vtotal_imd` and the DSI front porch, and puts
+stock back by itself on a modeset, `reset`, `revert_ms`, suspend or unload.

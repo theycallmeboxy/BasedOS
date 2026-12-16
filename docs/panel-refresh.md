@@ -97,6 +97,22 @@ that work at 1.98: the lane rate is the limit, not the refresh rate. The driver 
 clock. With about 2 Gbit/s fixed, 396 MHz and 2000 x 1650 (120 Hz) leaves a 5.05 us line for
 about 4.4 us of burst data: worth a try, as a DTB change (one reboot per lane rate).
 
+### Fixed lane rate (test boot script on the SD card)
+
+`tools/dev/lane-rate-test.cmd`: BasedOS's boot script loading from the eMMC with
+`fdt set /dsi@27d80000 rockchip,lane-rate <N>` added, put at the card root as `boot.scr`
+(`mkboot.py script`). With 1980: the kernel reports the link at 1980000 x 4 Kbps and the menu
+is normal at 60 Hz. At 396 MHz it does not help: 104.99 Hz (2286 x 1650) garbled, 120.00
+(2000 x 1650) and 119.49 (2000 x 1657) blank. The DSI host takes pixels in at the pixel clock
+during the active line, so the lane rate has to keep up with pclk x 24 / 4 (2.38 Gbit/s at
+396 MHz), and the panel does not take 2.5. 396 MHz is out either way.
+
+So 120 Hz needs a pixel clock between 297 and 396 MHz and a lane rate the panel takes between
+1.98 and 2.5 Gbit/s. `dclk_vp0_src` can take GPLL, CPLL or VPLL (`clk_possible_parents`;
+`CLK_SET_RATE_NO_REPARENT`, so only by DT). VPLL is unused (594 MHz, not enabled): parented to
+it, the clock could be exact, e.g. 339.4 MHz for 120.0 Hz at stock porches (lane about
+2.04-2.26 Gbit/s). Untested: whether the panel takes a lane rate above 1.98.
+
 ## What follows
 
 A setting any program can write while a game holds the display needs the kernel. Options:

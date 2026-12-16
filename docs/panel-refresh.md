@@ -124,6 +124,9 @@ blank); in-place steps (`DSP_VTOTAL_VS_END`) then fine-tune within a clock.
 
 ## What follows
 
+Scope: the usual emulation range, about 50-61 Hz, in place at the stock clock. The high rates
+above are recorded, not targeted.
+
 A setting any program can write while a game holds the display needs the kernel. Options:
 
 1. A BasedOS module providing `/sys/kernel/basedos_panel/` that writes the two registers above

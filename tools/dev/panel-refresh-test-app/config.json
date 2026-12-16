@@ -1,0 +1,1 @@
+{"label": "Panel Refresh Test", "icon": "buttonreader.png", "launch": "launch.sh", "description": "Step the panel refresh rate (dev test)", "devices": ["BASEDOS"], "hideInSimpleMode": false}

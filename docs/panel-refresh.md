@@ -111,7 +111,16 @@ So 120 Hz needs a pixel clock between 297 and 396 MHz and a lane rate the panel 
 1.98 and 2.5 Gbit/s. `dclk_vp0_src` can take GPLL, CPLL or VPLL (`clk_possible_parents`;
 `CLK_SET_RATE_NO_REPARENT`, so only by DT). VPLL is unused (594 MHz, not enabled): parented to
 it, the clock could be exact, e.g. 339.4 MHz for 120.0 Hz at stock porches (lane about
-2.04-2.26 Gbit/s). Untested: whether the panel takes a lane rate above 1.98.
+2.04-2.26 Gbit/s).
+
+The panel's own link limit, booted at 60 Hz with the lane rate fixed: 1.98 Gbit/s normal,
+2.1 black, 2.2 black. Its receiver tops out between 1.98 and 2.1. 120 Hz at stock porches needs
+the link to carry 339.4 MHz x 24 / 4 = 2.04 Gbit/s of pixels plus packet overhead: out of reach.
+A finer clock (VPLL) would add only a few hertz above 105, so it is not pursued.
+
+Usable above 60 Hz: 90 Hz (3 x 30), 100 Hz (2 x 50, black frame insertion for PAL), up to
+105 Hz, all at 297 MHz with stock or longer porches. Each needs a full mode change (about 0.4 s
+blank); in-place steps (`DSP_VTOTAL_VS_END`) then fine-tune within a clock.
 
 ## What follows
 

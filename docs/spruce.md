@@ -31,8 +31,6 @@ BasedOS updates show in spruce as the **Firmware Update** app. See [Updates](use
 - **PSP (PPSSPP):** OpenGL only; its Vulkan backend isn't available.
 - **PortMaster:** some ports have [known problems](port-issues.md).
 - **Bluetooth:** not available in spruce.
-- **ScummVM:** not set up yet.
-- **32-bit RetroArch:** not available.
 - **USB Storage Mode:** not tried yet.
 
 The platform's [full status](spruce-on-gkd.md) lists what was checked and when.

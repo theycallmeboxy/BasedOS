@@ -31,7 +31,7 @@ What stock's `/usr/lib32` has and BasedOS's doesn't is listed at every build
 (`tools/lib32-gaps.py`, `out/lib32-gaps.txt`), leaving out stock's desktop, service and Mesa
 libraries. Left today: libxml2.so.2 (Buildroot's libxml2 is 2.15, `.so.16`), libxmp and SDL2_sound
 (no Buildroot package), libepoxy and glfw (they need desktop GL or a windowing system), librga.so.2
-(stock's older librga; BasedOS's is 1.10.5), 32-bit Vulkan.
+(stock's older librga; BasedOS's is 1.10.5), libfribidi.so.0, 32-bit Vulkan.
 
 ## Sound
 

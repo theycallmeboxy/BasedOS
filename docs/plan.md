@@ -30,7 +30,7 @@ by `basedos-setup`. Checked on the unit:
   uninstall, and removing what an unfinished install or uninstall left. From a setup card with no
   PC (2026-11-22): install, repair, uninstall, a recovery card, disable and enable, with the
   checks' progress on the screen.
-- The recovery card (setup's "Make a recovery SD card"; recovery.md): made on the device, and two
+- The recovery card (setup's "Make a recovery card"; recovery.md): made on the device, and two
   real restores of the eMMC: one verified byte for byte (2026-11-20), one after a boot script hung
   (2026-11-21).
 
@@ -56,7 +56,7 @@ BasedOS is installed **next to stock on the eMMC**, and uses **stock's own files
 - **Pinned to the stock build.** A system layer is made against one stock build
   (`usr/share/basedos/needs-stock`: stock's `BUILD_ID`). The initrd checks it against the stock
   it mounts on every boot; any other stock and BasedOS steps aside to stock. Setup checks stock's
-  build and the SHA-256 of its kernel, DTBs and `SYSTEM` before it installs. A new stock build
+  build and the SHA-256 of its kernel, DTBs and the files inside `SYSTEM` that BasedOS uses before it installs. A new stock build
   takes a BasedOS release made for it.
 - **BasedOS's own** (published): its boot script (written by BasedOS, not derived from stock's;
   it sets the panel to 60 Hz with `fdt set` on the loaded device tree, never changing stock's
@@ -164,7 +164,7 @@ in the build container on any Linux host, `tools/container/`; both have `mksquas
 3. **The links into `/stock`:** for each file `manifest/harvest.list` takes from stock (and the libraries those need that BasedOS doesn't have: a Python closure check, ELF `DT_NEEDED` against `SONAME`s, as my355 does), a link to its place in stock's `SYSTEM`; stock's own links among them are kept as they are. The build harvests those files only as a build-time view, for its checks; `usr/share/basedos/stock-links` lists them.
 4. **The BasedOS overlay:** `/init`, inittab, `rcS`, `rcK`, `frontend-session`, `mount-frontend`, `basedos-release`, profile, fstab.
 
-The build fails if a stock file is in the system layer. `prepare-stock` checks the stock build the PC build reads against known fingerprints (`c8ed06c` for now). `out/release.info` records the stock build (`STOCK_BUILD_ID`) and the SHA-256 of stock's kernel, DTBs and `SYSTEM`, which setup checks on the device.
+The build fails if a stock file is in the system layer. `prepare-stock` checks the stock build the PC build reads against known fingerprints (`c8ed06c` for now). `out/release.info` records the stock build (`STOCK_BUILD_ID`) and the SHA-256 of stock's kernel, DTBs and the files inside `SYSTEM` that BasedOS uses, which setup checks on the device.
 
 ## Install paths
 

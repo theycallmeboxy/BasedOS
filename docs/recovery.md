@@ -67,7 +67,7 @@ resize log, the MBR disk ID), so they aren't listed here.
 
 ## Recovery card (basedos-setup)
 
-`basedos-setup.sh` ("Make a recovery SD card", or offered before an install, repair or
+`basedos-setup.sh` ("Make a recovery card", or offered before an install, repair or
 uninstall) makes a card that restores the
 built-in storage with no PC, then or later. Tested 2026-11-20 (pre.3): made on the device, booted,
 the backup checked, and a real restore verified byte for byte against the card's backup and the
@@ -207,11 +207,12 @@ Region offsets in the image, in 4 MiB blocks (`bs=4M`, always with
    ```
 
    For one region, use `skip`/`count` from the table above. Do a dry run into
-   `md5sum` first.
+   `md5sum` first. Only the p1 write has been tried; the loader area, p2 and
+   whole-disk writes haven't.
 3. **USB disk mode (U-Boot `ums`)**, see below. With admin rights, a raw disk
-   writer on the PC (Rufus, Win32 Disk Imager, `dd`) restores the whole image.
-   This needs no special drivers.
-4. **Maskrom** (see below), with RKDevTool or `rkdeveloptool`: `db <rk3576
+   writer on the PC (Rufus, Win32 Disk Imager, `dd`) should restore the whole image.
+   This needs no special drivers. Not tried: only reading in this mode was tested.
+4. **Maskrom** (see below), with RKDevTool (tested) or `rkdeveloptool` (not tried): `db <rk3576
    loader>`, then `wl 0 mmcblk0.img`. This is the only path that works if the
    loader at sector 64 is damaged. The RK3568 loaders that ship with RKDevTool
    don't work on this chip. Use the RK3576 USB loader below.

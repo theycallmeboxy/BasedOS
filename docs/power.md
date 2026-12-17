@@ -208,6 +208,7 @@ is not touched.
   (2016, or 2112/2208 from the clock sweep). The Smart Pro S sets no `CPU_SMART_MAX_FREQ`, so
   its Smart scales up to its Performance clock; the 350H Ultra caps Smart at 1800 below
   Performance's 2016 (dArkMossCommon's value). Then drop or match `CPU_SMART_MAX_FREQ`.
+  **Done:** the 350H Ultra sets no `CPU_SMART_MAX_FREQ` now, so Smart reaches Performance's 2016.
 
 ## Ideas not tried yet
 

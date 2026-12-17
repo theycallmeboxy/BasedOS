@@ -72,7 +72,7 @@ newer), as a `br2-external` tree in this repo. Packages are Buildroot's names.
 | stock's SDL2 2.32.6 | nothing (BasedOS's own SDL2 overrides it) | dropped |
 
 Also from the same build, for PortMaster's ports (the list of 2026-11-19): `libgomp` (toolchain),
-`luajit`, `enet`, `json-c`, `libevdev`, `speexdsp`, `libusb`, `sdl12-compat`, `libcurl`,
+`luajit`, `enet`, `json-c`, `libevdev`, `speexdsp`, `libusb`, `libcurl`,
 `fluidsynth`, `libxml2`, `harfbuzz`, `libjpeg-turbo`, `tiff`; and the commands `taskset`
 (`util-linux`), `stdbuf` (`coreutils`), `getconf` and `iconv` (glibc), `file`, `zstd`. For the
 maintenance menu's Install from OTA (2026-12-08): the `curl` command (`libcurl`'s), Mozilla's CA
@@ -92,8 +92,8 @@ own docs don't describe `clibs` or list what a system provides (2026-11-19); the
 carry what they need in `libs.<arch>`. Buildroot builds none of these old versions.
 
 Not in spruce's needs and not stock's either (the card brings them, or they're unused on
-BasedOS): `libpython3.10`, `libbsd`, `libcrypto.so.1.1`, `libffi.so.8`, Samba's `libtalloc`,
-`libtdb`, `libtevent`, `libtheoraenc`.
+BasedOS): `libpython3.10`, `libcrypto.so.1.1`, `libffi.so.8`, Samba's `libtalloc`,
+`libtdb`, `libtevent`. (`libbsd` and `libtheoraenc` are shipped now, for PortMaster's ports.)
 
 ## Risks
 

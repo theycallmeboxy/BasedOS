@@ -68,7 +68,7 @@ Ports with known problems (cause, and whose fix it is): [port-issues.md](port-is
 ## Still to do for spruce's onboarding checklist (CONTRIBUTING.md)
 
 - More ports: ones that use `gptokeyb`'s keyboard.
-- `App/ButtonReader/devices/GKD350HUltra.json`.
+- `App/ButtonReader/devices/GKD350HUltra.json`: written (2026-12-18), to open on the device.
 - Apps with per-family cases still to check: FileManagement, Netplay.
 - Validation: clean install and upgrade, a game per emulator.
 - PS games: spruce's own `PCSX-ReARMed.rmp` remap (every device) makes port 1 a digital pad and

@@ -41,6 +41,13 @@ define BASEDOS_LIB32_GCONV
 	fi
 endef
 TARGET_FINALIZE_HOOKS += BASEDOS_LIB32_GCONV
+
+# mpg123, 32-bit: Buildroot's -D_FILE_OFFSET_BITS=64 makes it leave out the calls with 32-bit
+# offsets (mpg123_seek, mpg123_open and the like, and their _32 names). Stock's and Debian's
+# 32-bit libmpg123 have them beside the _64 ones, and programs built without that flag use them.
+MPG123_CONF_ENV += \
+	CPPFLAGS="$(filter-out -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64,$(TARGET_CPPFLAGS))" \
+	CFLAGS="$(filter-out -D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64,$(TARGET_CFLAGS))"
 endif
 
 # PipeWire's ALSA config: pcm.pipewire stays (50-pipewire.conf), but not 99-pipewire-default.conf,

@@ -184,6 +184,8 @@ intermission_when_covered() {
 run_frontend() {
 	mark frontend
 	touch $STATE/frontend-ran
+	# Each frontend starts at the panel's normal rate, whatever the last one left it at.
+	[ -w /sys/kernel/basedos_panel/reset ] && echo 1 > /sys/kernel/basedos_panel/reset
 	cut -d. -f1 /proc/uptime > $STATE/session-start
 	# BasedOS's SSH for a frontend that brings none (frontend-ssh.conf), in the background.
 	if frontend_wants_ssh "$1"; then

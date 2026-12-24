@@ -71,6 +71,15 @@ grep -q "^bash $BASH_VER," "$REPO/prepared/bash/build-info" 2>/dev/null || {
 	rm -rf "$REPO/prepared/bash"
 	bash "$REPO/tools/bash/build.sh" "$REPO/prepared/bash"
 }
+# The panel refresh module (kernel/basedos-panel, docs/panel-refresh.md), built against the stock
+# kernel's configuration: again when its sources or build script change.
+PANEL_SUM=$(cat "$REPO/kernel/basedos-panel/basedos_panel.c" "$REPO/kernel/basedos-panel/Makefile" "$REPO/tools/wsl/build-panel-module.sh" | sha256sum | cut -c1-16)
+grep -qx "sources $PANEL_SUM" "$REPO/prepared/basedos-panel/build-info" 2>/dev/null || {
+	echo "--- basedos_panel.ko: building (missing or out of date)"
+	rm -rf "$REPO/prepared/basedos-panel"
+	BASEDOS_WORK=$W BASEDOS_STOCK=$STOCK sh "$REPO/tools/wsl/build-panel-module.sh" "$REPO/prepared/basedos-panel"
+	echo "sources $PANEL_SUM" > "$REPO/prepared/basedos-panel/build-info"
+}
 sh "$REPO/tools/wsl/build-rootfs.sh" "$REPO" "$W" "$REPO/prepared/alpine/busybox.static" "$REPO/prepared/alpine/busybox.list"
 STOCK_BUILD_ID=$(cat "$W/system/usr/share/basedos/needs-stock")
 mkdir -p "$REPO/out"

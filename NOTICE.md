@@ -2,7 +2,9 @@
 
 ## BasedOS
 
-Everything in this repository is under the MIT license (`LICENSE`), copyright theycallmeboxy.
+Everything in this repository is under the MIT license (`LICENSE`), copyright theycallmeboxy,
+except the panel refresh kernel module (`kernel/basedos-panel/`), which is GPL-2.0 as the kernel it
+loads into.
 Parts were written with Claude (Anthropic); commits say so in their `Co-Authored-By` lines.
 
 ## Credits
@@ -39,6 +41,7 @@ are:
 |---|---|---|---|
 | BasedOS scripts and config (`overlay/`, `initrd/`) | this repo | MIT | yes |
 | BasedOS's DRM rotation library (`libbasedos_drm_rotate.so`, preloaded into every program by `/etc/ld.so.preload`; `buildroot/package/basedos-drm-rotate`) | this repo, built by BasedOS's Buildroot (64-bit and armhf); compiled against librga's public headers (from `basedos-librga`, below) and loading librga at run time | MIT | yes |
+| BasedOS's panel refresh module (`basedos_panel.ko`, in the image at `/usr/lib/basedos/`, loaded at boot; `kernel/basedos-panel`) | this repo, built by `tools/wsl/build-panel-module.sh` against Rockchip's public kernel source (develop-6.1) with the stock kernel's configuration; neither is in the image or the repo | GPL-2.0 | yes |
 | The boot screen's font (`tools/boot-ui/font.h`, in `basedos-splash`) | converted from Terminus Font (bold 16x32), Copyright (c) 2010 Dimitar Toshkov Zhekov, by `tools/boot-ui/mkfont.py` | SIL Open Font License 1.1 (`tools/boot-ui/OFL-Terminus.txt`, also in the image at `/usr/share/licenses/basedos-splash/`) | yes |
 | BusyBox (`busybox-static`, aarch64) | Alpine Linux v3.20, downloaded at build time | GPL-2.0 | no |
 | BasedOS's userland (`manifest/base.list`): glibc 2.41 and GCC 14's runtime, OpenSSH, wpa_supplicant and `wpa_cli`, iw, e2fsprogs, dosfstools, exfatprogs, ALSA, Wayland's and libdrm's libraries, the Vulkan loader, OpenSSL, curl, jq, Mozilla's CA certificates, the D-Bus library, glib, SDL2_image, SDL2_ttf, and the libraries spruce and PortMaster's ports expect | built from source by Buildroot 2025.02.20 (sha256 pinned) with this repo's `buildroot/` tree (`tools/buildroot/build.sh`) | each package's own: GPL-2.0/3.0, LGPL-2.1, BSD, MIT, MPL-2.0 (the CA certificates), zlib and others; Buildroot's `make legal-info` lists every package with its licence and source | the build configuration, and `libdrm.so.2` (MIT): its list of needed libraries is edited at build time (patchelf) to name `libbasedos_drm_rotate.so` first; no libdrm source is changed |

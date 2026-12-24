@@ -1,5 +1,6 @@
 #!/bin/sh
-# Builds kernel/basedos-panel/basedos_panel.ko against the stock kernel's configuration (WSL or
+# build-panel-module.sh [out dir]: builds kernel/basedos-panel/basedos_panel.ko (into out/, or the
+# given folder; tools/wsl/build.sh gives prepared/basedos-panel) against the stock kernel's configuration (WSL or
 # any Linux host). The stock kernel's source isn't published: Rockchip's BSP tree (develop-6.1)
 # is what it was built from, with the stock config (read out of the stock Image) on top. The
 # module's vermagic must come out as the stock modules' string, "6.1.118 SMP mod_unload aarch64".
@@ -14,7 +15,8 @@ WANT=6.1.118
 SRC=$W/kernel-src
 TARBALL=$W/rockchip-kernel-develop-6.1.tar.gz
 URL=https://codeload.github.com/rockchip-linux/kernel/tar.gz/refs/heads/develop-6.1
-mkdir -p "$W" "$REPO/out"
+OUT=${1:-$REPO/out}
+mkdir -p "$W" "$OUT"
 
 need=
 for p in "gcc-aarch64-linux-gnu:aarch64-linux-gnu-gcc" bc:bc flex:flex bison:bison \
@@ -67,10 +69,10 @@ B=$W/panel-build
 rm -rf "$B"; mkdir -p "$B"
 cp "$REPO/kernel/basedos-panel/basedos_panel.c" "$REPO/kernel/basedos-panel/Makefile" "$B/"
 make $KB M="$B" modules
-cp "$B/basedos_panel.ko" "$REPO/out/basedos_panel.ko"
+cp "$B/basedos_panel.ko" "$OUT/basedos_panel.ko"
 
-VM=$(strings "$REPO/out/basedos_panel.ko" | sed -n 's/^vermagic=//p')
+VM=$(strings "$OUT/basedos_panel.ko" | sed -n 's/^vermagic=//p')
 echo "vermagic: $VM"
 [ "$VM" = "$WANT SMP mod_unload aarch64 " ] || [ "$VM" = "$WANT SMP mod_unload aarch64" ] ||
 	{ echo "vermagic differs from the stock modules' '$WANT SMP mod_unload aarch64'" >&2; exit 1; }
-echo "built out/basedos_panel.ko"
+echo "built $OUT/basedos_panel.ko"

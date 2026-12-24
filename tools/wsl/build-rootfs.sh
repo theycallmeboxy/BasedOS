@@ -190,6 +190,10 @@ echo "--- system: bash"
 install -m 755 "$REPO/prepared/bash/bash" usr/bin/bash
 install -D -m 644 "$REPO/prepared/bash/COPYING" usr/share/licenses/bash/COPYING
 
+echo "--- system: panel refresh module"
+# Loaded by rcS (docs/panel-refresh.md). Not in /usr/lib/modules: that folder is stock's.
+install -D -m 644 "$REPO/prepared/basedos-panel/basedos_panel.ko" usr/lib/basedos/basedos_panel.ko
+
 echo "--- system: busybox"
 # Links only where neither BasedOS nor stock's linked files have it: a real tool (BasedOS's userland, or a stock
 # file) beats BusyBox's applet, and the overlay beats both.

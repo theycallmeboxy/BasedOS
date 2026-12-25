@@ -171,7 +171,7 @@ esac
 # updates (.based at the card root) once the card is mounted, before the frontend starts.
 [ $check_card = 1 ] && QUIET=1 /usr/sbin/mount-frontend
 
-# The panel refresh module: /sys/kernel/basedos_panel, for a frontend that matches the panel's
+# The panel refresh module: /sys/kernel/baseos_panel, for a frontend that matches the panel's
 # rate to the game's (docs/panel-refresh.md). The panel stays at its normal rate until one asks.
 insmod /usr/lib/basedos/basedos_panel.ko 2>/dev/null || log "basedos_panel: not loaded"
 

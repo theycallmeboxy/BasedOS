@@ -4,8 +4,9 @@
  *
  * Rewrites the vertical total of the RK3576 VOP2 video port 0 (and the matching DSI2 front
  * porch) while the frontend keeps the display, then lets a modeset by the display driver put
- * the timing back by itself. Interface: /sys/kernel/basedos_panel/, rates in integer millihertz.
- * Registers and the method are documented in docs/panel-refresh.md.
+ * the timing back by itself. Interface: /sys/kernel/baseos_panel/, BaseOS's panel refresh ABI
+ * (same folder, nodes and millihertz values), so its clients run unchanged. revert_ms is a
+ * one-shot timer, as in BaseOS. Registers and the method are documented in docs/panel-refresh.md.
  */
 #define pr_fmt(fmt) "basedos_panel: " fmt
 
@@ -45,6 +46,9 @@
 #define VFP_MAX			8191
 #define LINE_MARGIN		100
 #define LINE_WAIT_MS		60
+
+/* Folder under /sys/kernel: BaseOS's ABI name. Follows BaseOS if it renames the folder. */
+#define SYSFS_DIR		"baseos_panel"
 
 static void __iomem *vop, *dsi;
 static struct clk *dclk;
@@ -202,9 +206,9 @@ static int restore_stock_locked(void)
 	return 0;
 }
 
-static void restore_stock_nolock_cancel(void)
+/* Stock back from any state, without a sysfs caller. Under lock. */
+static void restore_stock_any_locked(void)
 {
-	mutex_lock(&lock);
 	if (stock_valid && last_written) {
 		if (hw_get()) {
 			last_written = 0;
@@ -214,13 +218,28 @@ static void restore_stock_nolock_cancel(void)
 			hw_put();
 		}
 	}
+}
+
+/* Stock back and the revert timer disarmed: sleep and unload. Not under lock. */
+static void restore_stock_nolock_cancel(void)
+{
+	mutex_lock(&lock);
+	revert_ms = 0;
+	cancel_delayed_work(&revert_work);
+	restore_stock_any_locked();
 	mutex_unlock(&lock);
 }
 
+/* One shot: revert_ms goes back to 0 when it fires. */
 static void revert_fn(struct work_struct *w)
 {
-	pr_info("revert_ms elapsed, restoring stock refresh rate\n");
-	restore_stock_nolock_cancel();
+	mutex_lock(&lock);
+	if (revert_ms) {
+		pr_info("revert_ms elapsed, restoring stock refresh rate\n");
+		revert_ms = 0;
+		restore_stock_any_locked();
+	}
+	mutex_unlock(&lock);
 }
 
 /* Values that depend on the live state; under lock, after sync_state() succeeded. */
@@ -269,18 +288,22 @@ static int set_rate(u32 mhz)
 	return 0;
 }
 
+/* (Re)start the revert timer if one is set. Under lock. */
 static void arm_revert(void)
 {
-	if (revert_ms && last_written)
+	if (revert_ms)
 		mod_delayed_work(system_wq, &revert_work, msecs_to_jiffies(revert_ms));
 }
 
 /* ---- sysfs ---- */
 
-/* Stock back, from a sysfs write. Under lock. */
+/* Stock back, from a sysfs write; disarms the revert timer. Under lock. */
 static int reset_locked(void)
 {
 	int ret = 0;
+
+	revert_ms = 0;
+	cancel_delayed_work(&revert_work);
 
 	if (stock_valid && last_written) {
 		if (hw_get()) {
@@ -292,8 +315,6 @@ static int reset_locked(void)
 			hw_put();
 		}
 	}
-	if (!ret)
-		cancel_delayed_work(&revert_work);
 	return ret;
 }
 
@@ -424,7 +445,7 @@ static ssize_t revert_ms_store(struct kobject *k, struct kobj_attribute *a,
 	if (!v)
 		cancel_delayed_work(&revert_work);
 	else
-		arm_revert();
+		arm_revert();	/* starts now, as in BaseOS */
 	mutex_unlock(&lock);
 	return n;
 }
@@ -506,8 +527,8 @@ static const struct attribute_group group = { .attrs = attrs };
 static int pm_cb(struct notifier_block *nb, unsigned long ev, void *p)
 {
 	if (ev == PM_SUSPEND_PREPARE || ev == PM_HIBERNATION_PREPARE) {
-		cancel_delayed_work_sync(&revert_work);
 		restore_stock_nolock_cancel();
+		cancel_delayed_work_sync(&revert_work);
 	}
 	return NOTIFY_DONE;
 }
@@ -565,7 +586,7 @@ static int __init panel_init(void)
 		goto err_dsi;
 	}
 	INIT_DELAYED_WORK(&revert_work, revert_fn);
-	kobj = kobject_create_and_add("basedos_panel", kernel_kobj);
+	kobj = kobject_create_and_add(SYSFS_DIR, kernel_kobj);
 	if (!kobj) {
 		ret = -ENOMEM;
 		goto err_clk;
@@ -611,8 +632,8 @@ err_vop:
 static void __exit panel_exit(void)
 {
 	unregister_pm_notifier(&pm_nb);
-	cancel_delayed_work_sync(&revert_work);
 	restore_stock_nolock_cancel();
+	cancel_delayed_work_sync(&revert_work);
 	sysfs_remove_group(kobj, &group);
 	kobject_put(kobj);
 	clk_put(dclk);

@@ -2,7 +2,7 @@
 
 Goal: let the frontend or emulator set the panel's refresh rate to the game's, as BaseOS does on the
 H700 (`pvaibhav/BaseOS` `docs/14-panel-refresh-rate.md`). BasedOS's interface will sit at
-`/sys/kernel/basedos_panel/` with BaseOS's node names and millihertz values (`refresh_mhz`,
+`/sys/kernel/baseos_panel/` with BaseOS's node names and millihertz values (`refresh_mhz`,
 `stock_mhz`, `safe_min_mhz`, `safe_max_mhz`, `min_mhz`, `max_mhz`, `allow_unsafe`, `revert_ms`,
 `reset`, `info`). Not part of 0.0.2.
 
@@ -129,7 +129,7 @@ above are recorded, not targeted.
 
 A setting any program can write while a game holds the display needs the kernel. Options:
 
-1. A BasedOS module providing `/sys/kernel/basedos_panel/` that writes the two registers above
+1. A BasedOS module providing `/sys/kernel/baseos_panel/` that writes the two registers above
    in vertical blanking, as BaseOS does with the H700's TCON. Fine steps, no blanking: shown to
    work from userspace (above). Still to settle: building a module that loads on the stock kernel,
    syncing to vblank inside the kernel, restoring on suspend, and the safe range.
@@ -142,9 +142,11 @@ A setting any program can write while a game holds the display needs the kernel.
 Rockchip's open `develop-6.1` tree with the stock kernel's own config (read out of the stock
 Image), release `6.1.118`, vermagic `6.1.118 SMP mod_unload aarch64`. No modversions, no
 module signing, no Android KABI or struct randomisation in the stock config. It does the
-in-place retime above from `/sys/kernel/basedos_panel/` (millihertz): at a scan line inside
+in-place retime above from `/sys/kernel/baseos_panel/` (millihertz): at a scan line inside
 the active area it writes vtotal with `sw_dsp_vtotal_imd` and the DSI front porch, and puts
-stock back by itself on a modeset, `reset`, `revert_ms`, suspend or unload.
+stock back by itself on a modeset, `reset`, `revert_ms`, suspend or unload. `revert_ms` is a one-shot
+timer, as in BaseOS: it goes back to 0 when it fires, and on `reset`, a stock write, suspend or
+unload.
 
 Registers are touched only while the VOP and the DSI host are runtime-active
 (`pm_runtime_get_if_in_use`); otherwise reads report `ACTIVE=0` and writes return `EBUSY`.

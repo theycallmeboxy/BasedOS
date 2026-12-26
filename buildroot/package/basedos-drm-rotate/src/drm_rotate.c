@@ -29,8 +29,23 @@
  * buffer, a failed blit) is never handed to the kernel with the portrait mode; the call fails
  * with EINVAL and the reason is logged once.
  *
- * The Mali driver puts no fences on its buffers, so before each turn the program's GL work is
- * waited for with glFinish (found in whatever GL the program loaded).
+ * A PAGE_FLIP does not do the turn on the program's thread. The program's thread checks the frame,
+ * holds its own duplicates of the descriptor and of the buffer's dma-buf, and returns; one helper
+ * thread per process ("basedos-turn", made on the first turned flip) waits for the GPU, does the
+ * RGA turn and makes the real PAGE_FLIP, so the flip event arrives on the program's descriptor as
+ * before. Only one flip can be on its way: until the kernel has taken it, another PAGE_FLIP gets
+ * EBUSY, as the kernel would say for a pending flip. The program was already told 0, so a frame
+ * that cannot be turned or flipped there is dropped and the buffer on screen is flipped again,
+ * for the event. If that fails too there is no event; the cause is logged once. Some flips are
+ * made on the program's thread instead: the first ones (until the kernel has taken a frame of
+ * ours), ones with flags other than just the event, and a flip of the framebuffer already shown
+ * (a single-buffered program goes on drawing into it). SETCRTC stays synchronous and first waits
+ * for the flip on its way, but not for ever; fork() and exit wait up to 200 ms for it.
+ *
+ * The Mali driver puts no fences on its buffers, so the program's GL work has to be waited for
+ * (found in whatever GL the program loaded). For a PAGE_FLIP an EGL native fence is made on the
+ * program's thread and the helper thread waits for it; without that extension, and for SETCRTC,
+ * it is glFinish.
  *
  * A signal handler may call ioctl() while the interrupted call is inside this library (SDL and
  * RetroArch restore the CRTC that way). A per-thread flag marks "inside"; a nested call never
@@ -46,7 +61,12 @@
  * Limits: the legacy API only, 32-bit XRGB/ARGB framebuffers of exactly the shown size, one
  * portrait panel. A SETCRTC whose mode has the shown size on the panel's connector gets the
  * panel's real mode, even if its timings were adjusted; a PAGE_FLIP of a tracked landscape
- * framebuffer is turned whether or not this process set the mode. A thread that is left in the
+ * framebuffer is turned whether or not this process set the mode. A PAGE_FLIP returns before the
+ * kernel has seen it, so an error the kernel would give (CRTC off, no longer DRM master) does not
+ * reach the program: the frame is dropped as above, and the event may not come. After a frame
+ * without an event, the process's flips are made on its own thread again, where errors reach it.
+ * At exit the library waits up to 200 ms for a flip on its way. A program that drops DRM master
+ * straight after a flip does not wait for the helper thread. A thread that is left in the
  * middle of a handled call without returning (longjmp or siglongjmp out of a signal handler that
  * interrupted it) stays marked "inside": for that thread the library only does the stateless
  * translations above, it turns no frames, and the lock may stay held for other threads. Programs that set the CRTC once with a CPU-drawn buffer and never flip show
@@ -67,7 +87,10 @@
  *   BASEDOS_DRM_ROTATE_LOG=file   what the library does, one line per event, appended to file
  *                                 (opened and closed for each line: programs close descriptors
  *                                 they do not know)
- *   BASEDOS_DRM_ROTATE_STATS=1    the turn's time every 300 frames, in the log
+ *   BASEDOS_DRM_ROTATE_STATS=1    times every 300 frames, in the log: the program's PAGE_FLIP
+ *                                 call, the fence wait, the turn, and the EBUSY counts
+ *   BASEDOS_DRM_ROTATE_SYNC=1     no helper thread: PAGE_FLIP waits, turns and flips before it
+ *                                 returns
  *
  * Copyright (c) 2026 theycallmeboxy. MIT License (the repository's LICENSE).
  */
@@ -76,7 +99,9 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -107,6 +132,9 @@
 #define MAXFB 64        /* framebuffers tracked */
 #define MAXCRTC 8       /* CRTCs shown turned */
 #define STATS_EVERY 300
+#define FENCE_MS 100    /* longest wait for the GPU's fence */
+#define BUSY_MS 50      /* longest wait for the kernel to take the flip before ours */
+#define EXIT_MS 200     /* longest wait at exit for a flip on its way */
 #define FD_SCAN 1024    /* descriptors looked at to find the one librga opens */
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;         /* the tables below */
@@ -119,7 +147,7 @@ static int (*real_ioctl)(int, unsigned long, ...);
 
 /* ---- Settings and logging ----------------------------------------------------------------- */
 
-static int cfg_ready, disabled, stats_on, rot_cw;
+static int cfg_ready, disabled, stats_on, rot_cw, sync_mode;
 static char log_path[256];
 
 static void say(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -166,6 +194,8 @@ static int truthy(const char *v)
 	return v && *v && strcmp(v, "0") != 0;
 }
 
+static void atfork_prepare(void);
+static void atfork_parent(void);
 static void atfork_child(void);
 
 static void settings(void)
@@ -180,10 +210,11 @@ static void settings(void)
 				strcpy(log_path, v);
 			disabled = truthy(getenv("BASEDOS_DRM_ROTATE_DISABLE"));
 			stats_on = truthy(getenv("BASEDOS_DRM_ROTATE_STATS"));
+			sync_mode = truthy(getenv("BASEDOS_DRM_ROTATE_SYNC"));
 			v = getenv("BASEDOS_DRM_ROTATE");
 			rot_cw = v && strcmp(v, "cw") == 0;
 		}
-		pthread_atfork(NULL, NULL, atfork_child);
+		pthread_atfork(atfork_prepare, atfork_parent, atfork_child);
 		if (disabled)
 			say("disabled by BASEDOS_DRM_ROTATE_DISABLE");
 		__atomic_store_n(&cfg_ready, 1, __ATOMIC_RELEASE);
@@ -409,6 +440,8 @@ struct outset {
 	int fd;                        /* the DRM descriptor these belong to; -1: free */
 	int bad;                       /* making them failed: countdown of attempts before trying again */
 	unsigned next;
+	int shown;                     /* the buffer the kernel took last; -1: none */
+	unsigned gen;                  /* counts free_set: the helper thread sees its set went away */
 	uint32_t fb[NOUT], handle[NOUT];
 	uint32_t prog[NOUT];           /* the program's fb currently shown through each buffer */
 	struct dmaref dma[NOUT];
@@ -439,6 +472,7 @@ static void init_tables(void)
 		return;
 	for (int i = 0; i < MAXSETS; i++) {
 		sets[i].fd = -1;
+		sets[i].shown = -1;
 		for (int j = 0; j < NOUT; j++)
 			dma_none(&sets[i].dma[j]);
 	}
@@ -447,13 +481,162 @@ static void init_tables(void)
 	tables_ready = 1;
 }
 
+/* ---- The flip on its way ----------------------------------------------------------------------- */
+
+/* One slot. A program thread claims it and fills the job, then marks it ready for the helper
+ * thread; it is empty again once the kernel has taken the flip (or the frame was given up).
+ * queue_lock guards job_state, worker_state and the job's dev and crtc; the rest of the job is
+ * written by the claiming thread until it is ready, then only read by the helper thread.
+ * Lock order: lock before queue_lock, and nothing waits for the slot with lock held. */
+enum { J_EMPTY = 0, J_CLAIMED, J_READY };
+struct job {
+	struct drm_mode_crtc_page_flip flip;   /* as the program gave it: fb_id is the program's */
+	dev_t dev;
+	int fd;                                /* the program's descriptor number: the key of its set */
+	unsigned gen;                          /* that set's, when the frame was checked */
+	uint32_t w, h, pitch;
+	struct dmaref drm, src, dst;           /* our duplicates: descriptor, program's buffer, ours */
+	int fence;                             /* the GPU's, -1: none */
+};
+static struct job job;
+static int job_state;
+static int worker_state;                       /* 0 not made, 1 running, -1 cannot be made */
+static int exiting;                            /* exit has begun: no new jobs */
+static int fork_locked;                        /* atfork_prepare holds lock */
+static pthread_mutex_t queue_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t queue_cond = PTHREAD_COND_INITIALIZER;
+
+struct timing { double sum, max; };
+static pthread_mutex_t stats_lock = PTHREAD_MUTEX_INITIALIZER;   /* the seven below */
+static struct timing st_call, st_fence, st_turn;
+static unsigned st_calls, st_frames, st_busy, st_retry, st_finish;
+
+static void timing_add(struct timing *t, double ms)
+{
+	t->sum += ms;
+	if (ms > t->max)
+		t->max = ms;
+}
+
+/* A duplicate of a descriptor, with its identity: a buffer or device stays alive through it
+ * whatever the program (or free_set) closes meanwhile. */
+static int dma_hold(int fd, struct dmaref *r)
+{
+	struct stat st;
+	dma_none(r);
+	int d = fcntl(fd, F_DUPFD_CLOEXEC, 3);
+	if (d < 0)
+		return -1;
+	if (fstat(d, &st) < 0) {
+		close(d);
+		return -1;
+	}
+	r->fd = d; r->dev = st.st_dev; r->ino = st.st_ino;
+	return 0;
+}
+
+static void fence_close(void)
+{
+	int fd = job.fence;
+	job.fence = -1;                /* first: a fork or handler must not close the number again */
+	if (fd >= 0)
+		close(fd);
+}
+
+static void job_close(void)
+{
+	dma_close(&job.drm);
+	dma_close(&job.src);
+	dma_close(&job.dst);
+	fence_close();
+}
+
+/* Empty the slot and wake who waits for it. */
+static void job_done(void)
+{
+	job_close();
+	pthread_mutex_lock(&queue_lock);
+	job_state = J_EMPTY;
+	pthread_cond_broadcast(&queue_cond);
+	pthread_mutex_unlock(&queue_lock);
+}
+
+/* Wait until no flip is on its way, at most ms. Returns 0, or -1 when time ran out. It only tries
+ * the lock, so it cannot hang on it. Not for a signal handler that interrupted this library: the
+ * callers that can be one (exit, fork) look at in_wrapper first. */
+static int job_drain_ms(int ms)
+{
+	double end = now_ms() + ms;
+	for (;;) {
+		int empty = 0;
+		if (pthread_mutex_trylock(&queue_lock) == 0) {
+			empty = job_state == J_EMPTY;
+			pthread_mutex_unlock(&queue_lock);
+		}
+		if (empty)
+			return 0;
+		if (now_ms() >= end)
+			return -1;
+		struct timespec t = { .tv_nsec = 1000000 };
+		nanosleep(&t, NULL);
+	}
+}
+
+/* At exit: let a flip on its way finish (at most EXIT_MS), so the helper thread is not inside
+ * librga while librga's own exit handlers run. Registered after librga was loaded, so it runs
+ * before them. */
+static void job_drain_at_exit(void)
+{
+	__atomic_store_n(&exiting, 1, __ATOMIC_RELEASE);
+	if (!in_wrapper)
+		job_drain_ms(EXIT_MS);
+}
+
+/* Is a flip on its way to this CRTC? */
+static int job_pending(dev_t dev, uint32_t crtc)
+{
+	pthread_mutex_lock(&queue_lock);
+	int busy = job_state != J_EMPTY && job.dev == dev && job.flip.crtc_id == crtc;
+	pthread_mutex_unlock(&queue_lock);
+	return busy;
+}
+
+/* The child gets the tables as they are between two calls, with no flip half made. A fork from a
+ * handler that interrupted this library takes nothing. */
+static void atfork_prepare(void)
+{
+	if (in_wrapper)
+		return;
+	job_drain_ms(EXIT_MS);
+	pthread_mutex_lock(&lock);
+	fork_locked = 1;
+}
+
+static void atfork_parent(void)
+{
+	if (!in_wrapper && fork_locked) {
+		fork_locked = 0;
+		pthread_mutex_unlock(&lock);
+	}
+}
+
 static void atfork_child(void)
 {
+	pthread_cond_t fresh_cond = PTHREAD_COND_INITIALIZER;
 	pthread_mutex_t fresh = PTHREAD_MUTEX_INITIALIZER;
 	memcpy(&lock, &fresh, sizeof(lock));
 	memcpy(&decide_lock, &fresh, sizeof(decide_lock));
 	memcpy(&rga_lock, &fresh, sizeof(rga_lock));
 	memcpy(&gl_lock, &fresh, sizeof(gl_lock));
+	memcpy(&queue_lock, &fresh, sizeof(queue_lock));
+	memcpy(&stats_lock, &fresh, sizeof(stats_lock));
+	memcpy(&queue_cond, &fresh_cond, sizeof(queue_cond));
+	/* the child has no helper thread; the duplicates of a flip on its way are not its business */
+	if (job_state != J_EMPTY)
+		job_close();
+	job_state = J_EMPTY;
+	worker_state = 0;
+	fork_locked = 0;
 }
 
 static struct outset *find_set(int fd)
@@ -483,6 +666,8 @@ static void free_set(struct outset *s, int kernel)
 	s->fd = -1;
 	s->bad = 0;
 	s->next = 0;
+	s->shown = -1;
+	s->gen++;
 }
 
 static void drop_fb(struct fbrec *f)
@@ -516,6 +701,18 @@ static void prune_closed(void)
 			drop_fb(&fbs[i]);
 }
 
+/* GETFB gives a master a new GEM handle with each call: close it. */
+static int get_fb(int fd, struct drm_mode_fb_cmd *q)
+{
+	int r = real_call(fd, DRM_IOCTL_MODE_GETFB, q), e = errno;
+	if (r == 0 && q->handle) {
+		struct drm_gem_close gc = { .handle = q->handle };
+		real_call(fd, DRM_IOCTL_GEM_CLOSE, &gc);
+	}
+	errno = e;
+	return r;
+}
+
 /* A descriptor number closed and opened again for the same device looks the same from here. Its
  * old framebuffers were freed by the kernel; ours are gone, or the number now belongs to a
  * program's own framebuffer of a different size. Then everything we kept for it is stale.
@@ -523,10 +720,10 @@ static void prune_closed(void)
 static void validate_fd(int fd)
 {
 	struct outset *s = find_set(fd);
-	if (!s)
+	if (!s || s->bad || !s->fb[0])      /* in back-off there is no framebuffer to ask about */
 		return;
 	struct drm_mode_fb_cmd q = { .fb_id = s->fb[0] };
-	int gone = real_call(fd, DRM_IOCTL_MODE_GETFB, &q) < 0 ? errno == ENOENT : (q.width != pw || q.height != ph);
+	int gone = get_fb(fd, &q) < 0 ? errno == ENOENT : (q.width != pw || q.height != ph);
 	if (gone) {
 		say("fd %d is a new descriptor: old buffers and framebuffers dropped", fd);
 		free_set(s, 0);
@@ -644,28 +841,57 @@ static void add_fb(dev_t dev, int fd, uint32_t id, uint32_t w, uint32_t h, uint3
  * libraries found are kept open so the pointers cannot go stale under us. */
 static void *gl_cur, *gl_fin;
 
-static void gl_resolve(void)
+/* For the native fence; all set, or egl_fence_ready stays 0. */
+static void *(*p_egl_display)(void);
+static const char *(*p_egl_query)(void *, int);
+static void *(*p_egl_create_sync)(void *, unsigned, const int *);
+static unsigned (*p_egl_destroy_sync)(void *, void *);
+static int (*p_egl_dup_fence)(void *, void *);
+static void (*p_gl_flush)(void);
+static int egl_fence_ready;
+
+/* Called with gl_lock held. A program may have loaded GL privately (SDL does, with dlopen): ask
+ * the loaded copy itself. */
+static void *gl_sym(const char *name)
 {
 	static const char *const libs[] = { "libEGL.so.1", "libEGL.so", "libGLESv2.so.2", "libGLESv2.so",
 					    "libGLESv1_CM.so.1", "libmali.so.1", "libmali.so", NULL };
 	static void *handles[8];
+	void *p = dlsym(RTLD_DEFAULT, name);
+	for (int i = 0; libs[i] && !p; i++) {
+		if (!handles[i])
+			handles[i] = dlopen(libs[i], RTLD_NOLOAD | RTLD_LAZY);
+		if (handles[i])
+			p = dlsym(handles[i], name);
+	}
+	return p;
+}
+
+/* Called with gl_lock held, once GL has been found. */
+static void egl_fence_resolve(void)
+{
+	void *(*proc)(const char *) = (void *(*)(const char *))gl_sym("eglGetProcAddress");
+	p_egl_display = (void *(*)(void))gl_sym("eglGetCurrentDisplay");
+	p_egl_query = (const char *(*)(void *, int))gl_sym("eglQueryString");
+	p_gl_flush = (void (*)(void))gl_sym("glFlush");
+	if (!proc || !p_egl_display || !p_egl_query || !p_gl_flush)
+		return;
+	p_egl_create_sync = (void *(*)(void *, unsigned, const int *))proc("eglCreateSyncKHR");
+	p_egl_destroy_sync = (unsigned (*)(void *, void *))proc("eglDestroySyncKHR");
+	p_egl_dup_fence = (int (*)(void *, void *))proc("eglDupNativeFenceFDANDROID");
+	if (p_egl_create_sync && p_egl_destroy_sync && p_egl_dup_fence)
+		__atomic_store_n(&egl_fence_ready, 1, __ATOMIC_RELEASE);
+}
+
+static void gl_resolve(void)
+{
 	static unsigned tries;
 	pthread_mutex_lock(&gl_lock);
 	if ((!gl_cur || !gl_fin) && (tries < 8 || tries % 120 == 0)) {
-		void *cur = dlsym(RTLD_DEFAULT, "eglGetCurrentContext");
-		void *fin = dlsym(RTLD_DEFAULT, "glFinish");
-		/* A program may have loaded GL privately (SDL does, with dlopen): ask the loaded copy itself. */
-		for (int i = 0; libs[i] && (!cur || !fin); i++) {
-			if (!handles[i])
-				handles[i] = dlopen(libs[i], RTLD_NOLOAD | RTLD_LAZY);
-			if (handles[i]) {
-				if (!cur)
-					cur = dlsym(handles[i], "eglGetCurrentContext");
-				if (!fin)
-					fin = dlsym(handles[i], "glFinish");
-			}
-		}
+		void *cur = gl_sym("eglGetCurrentContext");
+		void *fin = gl_sym("glFinish");
 		if (cur && fin) {
+			egl_fence_resolve();
 			__atomic_store_n(&gl_cur, cur, __ATOMIC_RELEASE);
 			__atomic_store_n(&gl_fin, fin, __ATOMIC_RELEASE);
 			say("gl sync found");
@@ -690,6 +916,55 @@ static void wait_gpu(void)
 		((void (*)(void))fin)();
 }
 
+static void gl_wait_mode(int native)
+{
+	static unsigned seen;
+	unsigned bit = 1u << native;
+	if (!(__atomic_fetch_or(&seen, bit, __ATOMIC_RELAXED) & bit))
+		say("gl wait: %s", native ? "native fence" : "glFinish");
+}
+
+/* As wait_gpu, for a flip: a fence the helper thread can wait for, or -1 when there is nothing
+ * left to wait for (no context current, or waited here with glFinish). Called without the lock
+ * held. */
+static int gpu_fence(void)
+{
+	void *cur = __atomic_load_n(&gl_cur, __ATOMIC_ACQUIRE), *fin = __atomic_load_n(&gl_fin, __ATOMIC_ACQUIRE);
+	if (!cur || !fin) {
+		gl_resolve();
+		cur = __atomic_load_n(&gl_cur, __ATOMIC_ACQUIRE);
+		fin = __atomic_load_n(&gl_fin, __ATOMIC_ACQUIRE);
+	}
+	if (!cur || !fin || !((void *(*)(void))cur)())
+		return -1;
+	if (__atomic_load_n(&egl_fence_ready, __ATOMIC_ACQUIRE)) {
+		void *dpy = p_egl_display();
+		const char *ext = dpy ? p_egl_query(dpy, 0x3055 /* EGL_EXTENSIONS */) : NULL;
+		if (ext && strstr(ext, "EGL_ANDROID_native_fence_sync")) {
+			/* EGL_SYNC_NATIVE_FENCE_ANDROID; _FD_ = EGL_NO_NATIVE_FENCE_FD_ANDROID; EGL_NONE */
+			static const int attr[] = { 0x3145, -1, 0x3038 };
+			void *sync = p_egl_create_sync(dpy, 0x3144, attr);
+			if (sync) {
+				p_gl_flush();          /* the fence has a descriptor only once it is submitted */
+				int fd = p_egl_dup_fence(dpy, sync);
+				p_egl_destroy_sync(dpy, sync);
+				if (fd >= 0) {
+					gl_wait_mode(1);
+					return fd;
+				}
+			}
+		}
+	}
+	((void (*)(void))fin)();
+	gl_wait_mode(0);
+	if (stats_on) {
+		pthread_mutex_lock(&stats_lock);
+		st_finish++;
+		pthread_mutex_unlock(&stats_lock);
+	}
+	return -1;
+}
+
 /* ---- The turn --------------------------------------------------------------------------------- */
 
 static double t_sum, t_max;
@@ -700,31 +975,39 @@ static unsigned t_n;
 static int native_fb(int fd, uint32_t id)
 {
 	struct drm_mode_fb_cmd q = { .fb_id = id };
-	return real_call(fd, DRM_IOCTL_MODE_GETFB, &q) == 0 && q.width == pw && q.height == ph;
+	return get_fb(fd, &q) == 0 && q.width == pw && q.height == ph;
+}
+
+/* Called with the lock held. Can this frame be turned? Returns the descriptor's set, or NULL with
+ * the cause logged. */
+static struct outset *turn_check(int fd, struct fbrec *f)
+{
+	if (!f) {
+		fail_once(C_UNKNOWN);
+		return NULL;
+	}
+	if (f->why) {
+		fail_once(f->why);
+		return NULL;
+	}
+	if (!dma_ok(&f->dma)) {
+		fail_once(C_STALE);
+		drop_fb(f);
+		return NULL;
+	}
+	struct outset *s = get_set(fd);
+	if (!s)
+		fail_once(C_BUFFERS);
+	return s;
 }
 
 /* Called with the lock held. Turn the program's frame into our next buffer. Returns that
  * buffer's fb id, or 0 with the cause logged; *idx says which buffer, for commit_turn. */
 static uint32_t turn(int fd, struct fbrec *f, unsigned *idx)
 {
-	if (!f) {
-		fail_once(C_UNKNOWN);
+	struct outset *s = turn_check(fd, f);
+	if (!s)
 		return 0;
-	}
-	if (f->why) {
-		fail_once(f->why);
-		return 0;
-	}
-	if (!dma_ok(&f->dma)) {
-		fail_once(C_STALE);
-		drop_fb(f);
-		return 0;
-	}
-	struct outset *s = get_set(fd);
-	if (!s) {
-		fail_once(C_BUFFERS);
-		return 0;
-	}
 	double t0 = now_ms();
 	if (!dma_ok(&s->dma[s->next]) || rga_turn(f->dma.fd, f->w, f->h, f->pitch, s->dma[s->next].fd) < 0) {
 		fail_once(C_BLIT);
@@ -751,6 +1034,7 @@ static void commit_turn(int fd, unsigned idx, uint32_t prog_fb)
 	struct outset *s = find_set(fd);
 	if (s) {
 		s->prog[idx] = prog_fb;
+		s->shown = idx;
 		s->next = (idx + 1) % NOUT;
 	}
 }
@@ -930,6 +1214,301 @@ static int nested_call(int fd, unsigned long req, void *arg)
 	}
 }
 
+/* ---- The helper thread ------------------------------------------------------------------------ */
+
+/* Why the helper thread gave a frame up; each is logged once. */
+enum { D_GONE = 0, D_SOURCE, D_BLIT, D_FLIP, D_NOEVENT, D_FENCE };
+static const char *const drop_text[] = {
+	"frame dropped: our output buffers are gone", "frame dropped: a dma-buf is gone",
+	"frame dropped: RGA blit failed", "frame dropped: the kernel refused the flip",
+	"no flip event for a dropped frame", "the GPU's fence did not signal in time",
+};
+
+static int async_off;   /* set once a frame was dropped without an event */
+
+static void drop_once(int why, int err)
+{
+	static unsigned seen;
+	unsigned bit = 1u << why;
+	if (!(__atomic_fetch_or(&seen, bit, __ATOMIC_RELAXED) & bit))
+		say("%s (errno %d)", drop_text[why], err);
+}
+
+/* Called with the lock held: the job's set, if it is still the one the frame was checked against. */
+static struct outset *job_set(void)
+{
+	struct outset *s = find_set(job.fd);
+	return s && s->gen == job.gen ? s : NULL;
+}
+
+/* Called with the lock held, and returns with it held: flip our buffer idx with the program's
+ * arguments. While the kernel still has the flip before ours pending, the lock is let go and the
+ * call tried again. Returns 0 or the errno. */
+static int job_flip(int idx)
+{
+	double end = now_ms() + BUSY_MS;
+	for (;;) {
+		struct outset *s = job_set();
+		if (!s)
+			return ESTALE;
+		if (!dma_ok(&job.drm))
+			return EBADF;
+		struct drm_mode_crtc_page_flip a = job.flip;
+		a.fb_id = s->fb[idx];
+		if (real_call(job.drm.fd, DRM_IOCTL_MODE_PAGE_FLIP, &a) == 0)
+			return 0;
+		int e = errno;
+		if (e != EBUSY || now_ms() >= end)
+			return e;
+		pthread_mutex_unlock(&lock);
+		if (stats_on) {
+			pthread_mutex_lock(&stats_lock);
+			st_retry++;
+			pthread_mutex_unlock(&stats_lock);
+		}
+		struct timespec ms = { .tv_nsec = 1000000 };
+		nanosleep(&ms, NULL);
+		pthread_mutex_lock(&lock);
+	}
+}
+
+static void job_stats(double fence_ms, double turn_ms)
+{
+	pthread_mutex_lock(&stats_lock);
+	timing_add(&st_fence, fence_ms);
+	timing_add(&st_turn, turn_ms);
+	if (++st_frames == STATS_EVERY) {
+		say("flip call %.2f ms average, %.2f ms worst; fence %.2f/%.2f ms; turn %.2f/%.2f ms over %d frames; "
+		    "EBUSY %u returned, %u retried; glFinish fallbacks %u", st_calls ? st_call.sum / st_calls : 0, st_call.max,
+		    st_fence.sum / st_frames, st_fence.max, st_turn.sum / st_frames, st_turn.max, STATS_EVERY,
+		    st_busy, st_retry, st_finish);
+		st_call = st_fence = st_turn = (struct timing){ 0, 0 };
+		st_calls = st_frames = st_busy = st_retry = st_finish = 0;
+	}
+	pthread_mutex_unlock(&stats_lock);
+}
+
+/* On the helper thread: wait for the GPU, turn, flip. */
+static void run_job(void)
+{
+	double t0 = now_ms();
+	if (job.fence >= 0) {
+		struct pollfd p = { .fd = job.fence, .events = POLLIN };
+		if (poll(&p, 1, FENCE_MS) == 0)
+			drop_once(D_FENCE, ETIMEDOUT);
+		fence_close();
+	}
+	double t1 = now_ms(), t2 = t1;
+	int why = -1, err = 0;
+	unsigned idx = 0;
+
+	/* The blit runs without the lock, so the set may be freed under it (free_set). It therefore
+	 * writes through our own duplicate of the buffer's dma-buf, which keeps the memory alive;
+	 * afterwards the set's gen says whether it is still there to be flipped. */
+	pthread_mutex_lock(&lock);
+	struct outset *s = job_set();
+	if (!s) {
+		why = D_GONE;
+	} else {
+		idx = s->next;
+		if (!dma_ok(&job.src) || !dma_ok(&s->dma[idx]) || dma_hold(s->dma[idx].fd, &job.dst) < 0)
+			why = D_SOURCE;
+	}
+	if (why < 0) {
+		pthread_mutex_unlock(&lock);
+		t1 = now_ms();
+		int rc = rga_turn(job.src.fd, job.w, job.h, job.pitch, job.dst.fd);
+		t2 = now_ms();
+		pthread_mutex_lock(&lock);
+		if (rc < 0)
+			why = D_BLIT;
+	}
+	if (why < 0) {
+		err = job_flip(idx);
+		if (!err)
+			commit_turn(job.fd, idx, job.flip.fb_id);
+		else
+			why = err == ESTALE ? D_GONE : D_FLIP;
+	}
+	if (why >= 0) {
+		/* The program was told 0 and may wait for the event: flip what is on screen again. */
+		drop_once(why, err);
+		s = job_set();
+		int e = s && s->shown >= 0 ? job_flip(s->shown) : ENOENT;
+		if (e) {
+			/* The program may wait for an event that will not come. From now on flips are made on
+			 * the program's thread, where the kernel's answer reaches the program. */
+			drop_once(D_NOEVENT, e);
+			if (!__atomic_exchange_n(&async_off, 1, __ATOMIC_ACQ_REL))
+				say("flips are turned on the program's thread from now on");
+		}
+		s = job_set();
+		if (err == ENOENT && s) {   /* our buffers are gone (a new descriptor on an old number) */
+			say("flip: our fb %u is gone, buffers dropped", s->fb[idx]);
+			free_set(s, 0);
+		}
+	}
+	if (stats_on)
+		job_stats(t1 - t0, t2 - t1);
+	/* Emptied before the lock is let go: a program that has this flip's event and flips again takes
+	 * the lock first, so it cannot find the slot still taken. */
+	job_done();
+	pthread_mutex_unlock(&lock);
+}
+
+static void *worker(void *unused)
+{
+	in_wrapper = 1;
+	pthread_setname_np(pthread_self(), "basedos-turn");
+	for (;;) {
+		pthread_mutex_lock(&queue_lock);
+		while (job_state != J_READY)
+			pthread_cond_wait(&queue_cond, &queue_lock);
+		pthread_mutex_unlock(&queue_lock);
+		run_job();
+	}
+	return NULL;
+}
+
+/* Called with queue_lock held. The thread takes no signal: the program's handlers stay on the
+ * program's threads. */
+static void worker_start(void)
+{
+	sigset_t all, old;
+	pthread_t t;
+	pthread_attr_t attr;
+	sigfillset(&all);
+	pthread_sigmask(SIG_SETMASK, &all, &old);
+	pthread_attr_init(&attr);
+	pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+	int e = pthread_create(&t, &attr, worker, NULL);
+	pthread_attr_destroy(&attr);
+	pthread_sigmask(SIG_SETMASK, &old, NULL);
+	worker_state = e ? -1 : 1;
+	if (e)
+		say("no helper thread (error %d): flips are turned on the program's thread", e);
+	else
+		atexit(job_drain_at_exit);
+}
+
+/* ---- PAGE_FLIP -------------------------------------------------------------------------------- */
+
+#define FLIP_SYNC 1   /* flip_later: not taken, do it on this thread */
+
+/* Hand the frame to the helper thread. Returns 0 or -1 as the ioctl does, or FLIP_SYNC. */
+static int flip_later(int fd, dev_t dev, const struct drm_mode_crtc_page_flip *a, void *arg)
+{
+	if (__atomic_load_n(&exiting, __ATOMIC_ACQUIRE))
+		return FLIP_SYNC;
+	double t0 = stats_on ? now_ms() : 0;
+	pthread_mutex_lock(&queue_lock);
+	if (!worker_state)
+		worker_start();
+	int state = worker_state, busy = job_state != J_EMPTY;
+	if (state > 0 && !busy) {
+		job_state = J_CLAIMED;
+		job.flip = *a;
+		job.dev = dev;
+		job.fd = fd;
+		job.fence = -1;
+		dma_none(&job.drm);
+		dma_none(&job.src);
+		dma_none(&job.dst);
+	}
+	pthread_mutex_unlock(&queue_lock);
+	if (state < 0)
+		return FLIP_SYNC;
+	if (busy) {   /* logically a flip is still pending: what the kernel would say */
+		if (stats_on) {
+			pthread_mutex_lock(&stats_lock);
+			st_busy++;
+			pthread_mutex_unlock(&stats_lock);
+		}
+		errno = EBUSY;
+		return -1;
+	}
+
+	pthread_mutex_lock(&lock);
+	struct fbrec *f = find_fb(dev, a->fb_id);
+	if (!f && native_fb(fd, a->fb_id)) {
+		pthread_mutex_unlock(&lock);
+		job_done();
+		return real_call(fd, DRM_IOCTL_MODE_PAGE_FLIP, arg);
+	}
+	struct outset *s = turn_check(fd, f);
+	if (!s) {
+		pthread_mutex_unlock(&lock);
+		job_done();
+		errno = EINVAL;
+		return -1;
+	}
+	/* Not before the kernel has taken a frame of ours, not with unusual flags, and not for the fb
+	 * already shown: a single-buffered program draws into it, so copy it before returning. */
+	if (s->shown < 0 || a->flags != DRM_MODE_PAGE_FLIP_EVENT || s->prog[s->shown] == a->fb_id) {
+		pthread_mutex_unlock(&lock);
+		job_done();
+		return FLIP_SYNC;
+	}
+	job.gen = s->gen;
+	job.w = f->w; job.h = f->h; job.pitch = f->pitch;
+	/* the duplicate of the descriptor is the same open file: the flip and its event are the program's */
+	int held = dma_hold(fd, &job.drm) == 0 && dma_hold(f->dma.fd, &job.src) == 0;
+	pthread_mutex_unlock(&lock);
+	if (!held) {
+		job_done();
+		return FLIP_SYNC;
+	}
+	job.fence = gpu_fence();
+
+	pthread_mutex_lock(&queue_lock);
+	job_state = J_READY;
+	pthread_cond_broadcast(&queue_cond);
+	pthread_mutex_unlock(&queue_lock);
+	if (stats_on) {
+		double ms = now_ms() - t0;
+		pthread_mutex_lock(&stats_lock);
+		timing_add(&st_call, ms);
+		st_calls++;
+		pthread_mutex_unlock(&stats_lock);
+	}
+	return 0;
+}
+
+/* The whole PAGE_FLIP on the program's thread. */
+static int flip_now(int fd, dev_t dev, struct drm_mode_crtc_page_flip a, void *arg)
+{
+	const unsigned long req = DRM_IOCTL_MODE_PAGE_FLIP;
+	wait_gpu();
+	pthread_mutex_lock(&lock);
+	unsigned idx = 0;
+	struct fbrec *f = find_fb(dev, a.fb_id);
+	if (!f && native_fb(fd, a.fb_id)) {
+		pthread_mutex_unlock(&lock);
+		return real_call(fd, req, arg);
+	}
+	uint32_t fb = turn(fd, f, &idx);
+	if (!fb) {
+		pthread_mutex_unlock(&lock);
+		errno = EINVAL;
+		return -1;
+	}
+	uint32_t prog = a.fb_id;
+	a.fb_id = fb;
+	int r = real_call(fd, req, &a);
+	if (r == 0) {
+		commit_turn(fd, idx, prog);
+	} else if (errno == ENOENT) {   /* our buffers are gone (a new descriptor on an old number) */
+		int e = errno;
+		struct outset *s = find_set(fd);
+		say("flip: our fb %u is gone, buffers dropped", fb);
+		if (s)
+			free_set(s, 0);
+		errno = e;
+	}
+	pthread_mutex_unlock(&lock);
+	return r;
+}
+
 /* ---- The wrapper ------------------------------------------------------------------------------ */
 
 static int handle(int fd, unsigned long req, void *arg)
@@ -1028,6 +1607,12 @@ static int handle(int fd, unsigned long req, void *arg)
 	case DRM_IOCTL_MODE_SETCRTC: {
 		struct drm_mode_crtc a = *(struct drm_mode_crtc *)arg;
 		int shown = wants_shown_mode(&a);
+		/* a flip on its way must not land after this */
+		if (job_drain_ms(FENCE_MS + 2 * BUSY_MS + 100) < 0) {
+			static int said;
+			if (!__atomic_exchange_n(&said, 1, __ATOMIC_RELAXED))
+				say("flip on its way did not finish; SETCRTC goes ahead");
+		}
 		pthread_mutex_lock(&lock);
 		/* Without a mode: a landscape framebuffer of ours is turned even if this process never
 		 * set the mode (it took over a running CRTC). */
@@ -1076,37 +1661,19 @@ static int handle(int fd, unsigned long req, void *arg)
 		/* A tracked landscape framebuffer needs the turn, whoever set the mode. */
 		int want = find_fb(dev, a.fb_id) != NULL;
 		pthread_mutex_unlock(&lock);
-		if (!want)
-			return real_call(fd, req, arg);
-		wait_gpu();
-		pthread_mutex_lock(&lock);
-		unsigned idx = 0;
-		struct fbrec *f = find_fb(dev, a.fb_id);
-		if (!f && native_fb(fd, a.fb_id)) {
-			pthread_mutex_unlock(&lock);
+		if (!want) {
+			if (job_pending(dev, a.crtc_id)) {   /* it must not overtake the one on its way */
+				errno = EBUSY;
+				return -1;
+			}
 			return real_call(fd, req, arg);
 		}
-		uint32_t fb = turn(fd, f, &idx);
-		if (!fb) {
-			pthread_mutex_unlock(&lock);
-			errno = EINVAL;
-			return -1;
+		if (!sync_mode && !__atomic_load_n(&async_off, __ATOMIC_ACQUIRE)) {
+			r = flip_later(fd, dev, &a, arg);
+			if (r != FLIP_SYNC)
+				return r;
 		}
-		uint32_t prog = a.fb_id;
-		a.fb_id = fb;
-		r = real_call(fd, req, &a);
-		if (r == 0) {
-			commit_turn(fd, idx, prog);
-		} else if (errno == ENOENT) {   /* our buffers are gone (a new descriptor on an old number) */
-			int e = errno;
-			struct outset *s = find_set(fd);
-			say("flip: our fb %u is gone, buffers dropped", fb);
-			if (s)
-				free_set(s, 0);
-			errno = e;
-		}
-		pthread_mutex_unlock(&lock);
-		return r;
+		return flip_now(fd, dev, a, arg);
 	}
 	default:
 		return real_call(fd, req, arg);

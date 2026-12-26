@@ -18,7 +18,23 @@ log() {
 # /run/basedos/splash ('!' first = highlighted) and a status line. It draws to the framebuffer,
 # which the panel shows while no frontend owns the display; with a frontend up it's not seen.
 SPLASH_INFO=/run/basedos/splash
-splash() { [ -x /usr/bin/basedos-splash ] && /usr/bin/basedos-splash "$@" >/dev/null 2>&1; }
+splash() {
+	rm -f /run/basedos/logo-up
+	[ -x /usr/bin/basedos-splash ] && /usr/bin/basedos-splash "$@" >/dev/null 2>&1
+}
+
+# boot_logo: a frontend's own picture instead of the boot screen, on a boot with nothing to say:
+# BOOT_LOGO, a gzipped BMP the frontend put there (docs/user-guide.md, Boot logo). On p1 because
+# the first screen comes before /data and the card. Fails without one, or with one that can't be
+# drawn, so the caller shows the boot screen. Not drawn again while it's still up (logo-up, which
+# any other screen removes).
+BOOT_LOGO=/boot/basedos/boot-logo.bmp.gz
+boot_logo() {
+	[ -f "$BOOT_LOGO" ] || return 1
+	[ -f /run/basedos/logo-up ] && return 0
+	zcat "$BOOT_LOGO" 2>/dev/null | /usr/bin/basedos-splash --logo >/dev/null 2>&1 || return 1
+	touch /run/basedos/logo-up
+}
 
 # say <screen text> [<log text>]: show a short message as the boot screen's status line, and log
 # it (or the details, if given: paths and codes are for the log, not the screen).

@@ -178,6 +178,12 @@ intermission_when_covered() {
 	) </dev/null >/dev/null 2>&1 & )
 }
 
+# starting <entry>: the last screen before a frontend: its boot logo, if it has one, or the status.
+starting() {
+	log "starting $1"
+	boot_logo || splash "Starting frontend..."
+}
+
 # run_frontend <entry>: exec one of the card's frontends, the way its kind is started. From here a
 # frontend has run this boot (frontend-ran: key_watch restarts into maintenance mode), and
 # session-start times it for the short-exit count.
@@ -193,19 +199,19 @@ run_frontend() {
 	fi
 	case "$1" in
 	System/frontend)
-		say "Starting frontend..." "starting System/frontend"
+		starting System/frontend
 		intermission_when_covered
 		exec /lib/ld-linux-aarch64.so.1 "$SD/System/frontend" > /tmp/frontend.log 2>&1 ;;
 	spruce/scripts/runtime.sh)
-		say "Starting frontend..." "starting $1"
+		starting "$1"
 		intermission_when_covered
 		exec /bin/sh "$SD/$1" ;;
 	*.sh|.tmp_update/updater)
-		say "Starting frontend..." "starting $1"
+		starting "$1"
 		intermission_when_covered
 		exec /bin/sh "$SD/$1" ;;
 	*)
-		say "Starting frontend..." "starting $1"
+		starting "$1"
 		intermission_when_covered
 		exec "$SD/$1" ;;
 	esac

@@ -4,6 +4,7 @@
  *
  *   basedos-splash [-r 0|90|270] [status text...]
  *   basedos-splash [-r 0|90|270] --centre text...
+ *   basedos-splash --logo < image.bmp
  *   basedos-splash --console graphics|text
  *
  * Every call redraws the whole screen (about 9 MB, a few ms). The layout is a grid on the screen
@@ -36,6 +37,11 @@
  * it wraps at spaces if it doesn't fit). frontend-session leaves this on the framebuffer when it
  * hands the display to a frontend ("Intermission..."): the panel shows the framebuffer again
  * whenever the frontend lets go of the display, until the frontend draws over it or clears it.
+ *
+ * --logo: a picture from stdin alone on a black screen: a 24-bit uncompressed BMP laid out as the
+ * panel is built (portrait, 1440x1600), as U-Boot's own logo file is, so it isn't turned; a smaller
+ * one is centred. Nothing is drawn, and the exit status is 1, if it isn't that, is cut short or is
+ * larger than the framebuffer (HDMI's), so the caller can draw the usual screen.
  *
  * --console: the text console's mode, for BasedOS's screens on stock (usr/share/basedos/stock/
  * screen.sh), where a frontend gives the display up first. Its seat manager hands the console back
@@ -224,9 +230,64 @@ static int console_mode(const char *mode)
 	return r != 0;
 }
 
+static uint32_t le(const uint8_t *p, int n)
+{
+	uint32_t v = 0;
+
+	while (n--)
+		v = v << 8 | p[n];
+	return v;
+}
+
+/* --logo: the BMP on stdin. Read whole before anything is drawn, so a bad one leaves the screen. */
+static int draw_logo(void)
+{
+	uint8_t head[54], *rows;
+	int w, h, down, x0, y0;
+	size_t stride, skip;
+
+	if (fread(head, 1, sizeof(head), stdin) != sizeof(head) || head[0] != 'B' || head[1] != 'M' ||
+	    le(head + 14, 4) < 40 || le(head + 28, 2) != 24 || le(head + 30, 4) != 0)
+		return 1;
+	w = (int32_t)le(head + 18, 4);
+	h = (int32_t)le(head + 22, 4);
+	skip = le(head + 10, 4);
+	down = h < 0;            /* the rows start at the top, not the bottom */
+	if (w < 1 || w > (int)vi.xres || h == 0 || h < -(int)vi.yres || h > (int)vi.yres ||
+	    skip < sizeof(head) || skip > 4096)
+		return 1;
+	if (down)
+		h = -h;
+	for (skip -= sizeof(head); skip; skip--)
+		if (getchar() == EOF)
+			return 1;
+	stride = ((size_t)w * 3 + 3) & ~(size_t)3;
+	rows = malloc(stride * h);
+	if (!rows || fread(rows, stride, h, stdin) != (size_t)h) {
+		free(rows);
+		return 1;
+	}
+	for (int y = 0; y < (int)vi.yres; y++)
+		memset(fb + (size_t)y * fi.line_length, 0, (size_t)vi.xres * (vi.bits_per_pixel / 8));
+	rot = 0;
+	lw = (int)vi.xres;
+	lh = (int)vi.yres;
+	x0 = (lw - w) / 2;
+	y0 = (lh - h) / 2;
+	for (int y = 0; y < h; y++) {
+		const uint8_t *p = rows + stride * (down ? y : h - 1 - y);
+
+		for (int x = 0; x < w; x++, p += 3)
+			if (p[0] | p[1] | p[2])
+				put(x0 + x, y0 + y, pack(le(p, 3)));
+	}
+	free(rows);
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
-	int fd, i = 1, n = 0, req = -1, centre = 0;
+	int fd, i = 1, n = 0, req = -1, centre = 0, logo_only = 0, rc = 0;
 	static char lines[MAX_LINES][LINE_LEN];
 	char status[512] = "";
 	FILE *f;
@@ -241,6 +302,9 @@ int main(int argc, char **argv)
 	}
 	if (i < argc && strcmp(argv[i], "--centre") == 0) {
 		centre = 1;
+		i++;
+	} else if (i < argc && strcmp(argv[i], "--logo") == 0) {
+		logo_only = 1;
 		i++;
 	}
 	for (; i < argc; i++) {
@@ -283,6 +347,11 @@ int main(int argc, char **argv)
 			return 1;
 	}
 	fb = map + (size_t)vi.yoffset * fi.line_length + (size_t)vi.xoffset * (vi.bits_per_pixel / 8);
+
+	if (logo_only) {
+		rc = draw_logo();
+		goto out;
+	}
 
 	/* A portrait framebuffer is shown turned (default 270, as BasedOS's SDL); landscape never is. */
 	rot = vi.yres > vi.xres ? (req == 90 || req == 0 ? req : 270) : 0;
@@ -407,7 +476,7 @@ int main(int argc, char **argv)
 	}
 
 out:
-	if (preview) {
+	if (preview && !rc) {
 		FILE *o = fopen(preview, "wb");
 
 		if (!o || fwrite(map, 1, size, o) != size)
@@ -415,7 +484,9 @@ out:
 		fclose(o);
 		return 0;
 	}
+	if (preview)
+		return rc;
 	munmap(map, size);
 	close(fd);
-	return 0;
+	return rc;
 }

@@ -132,6 +132,20 @@ card. Copy `/usr/share/basedos/boot-keys.conf` to one of these places and edit t
 
 The file explains the format and the button names. The boot screen shows the buttons that are set.
 
+### Boot logo
+
+A frontend can show its own logo while it starts, instead of BasedOS's boot screen. The logo is
+`/boot/basedos/boot-logo.bmp.gz`: a gzipped 24-bit BMP, 1440x1600 (the panel's own portrait layout,
+so the picture is turned a quarter counterclockwise from how the device is held). A smaller picture
+is centred. `/boot` is read-only; remount it to write the file, then make it read-only again.
+
+It's shown on a normal boot only. Messages, such as a card check or an error, and maintenance mode
+still use BasedOS's own screens. The boot keys work as usual, but the logo replaces the screen that
+labels them, so a logo may want to: **Start** is 70.4% of the way down the screen's right edge, and
+**Select** 83.9%.
+
+To go back to BasedOS's boot screen, delete the file. Uninstalling BasedOS removes it too.
+
 ## Maintenance menu
 
 Holding Select while powering on enters the maintenance menu. From this screen, device information

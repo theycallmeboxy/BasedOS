@@ -108,5 +108,11 @@ PortMaster's 32-bit ports (docs/lib32.md); BasedOS's own programs are all 64-bit
 
 ## License
 
-MIT for everything in this repository (see `LICENSE`). Credits, third-party parts and why
-built images are never published: [NOTICE.md](NOTICE.md).
+MIT for everything in this repository (see `LICENSE`), except the parts [NOTICE.md](NOTICE.md)
+names. It also says what can and can't be published.
+
+## Credits
+
+BasedOS stands on the work of BaseOS, FlipBase, dArkMoss, oakMOSS, dArkOS and ArkOS, plorpOS, ROCKNIX,
+spruceOS, NextUI, PortMaster and a lot of generous people. They're all in
+[NOTICE.md](NOTICE.md#credits).

@@ -276,8 +276,9 @@ if [ -f $STATE/session-start ]; then
 fi
 
 # Quiet retries; one message per session, and only after 15 s without a card (at boot the card is
-# usually a few tens of ms from being probed, so the first 2 s are polled every 50 ms). From then
-# on the waiting screen stays up and the boot-key map is watched while the card is polled.
+# usually a few tens of ms from being probed, so the first 2 s are polled every 50 ms). The boot
+# screen rcS held back is drawn after half a second of that. After the 15 s the waiting screen
+# stays up and the boot-key map is watched while the card is polled.
 i=0
 waiting=""
 [ -f /run/basedos/said-nocard ] && waiting=1
@@ -289,6 +290,7 @@ until QUIET=1 /usr/sbin/mount-frontend 2>/dev/null; do
 		key_watch
 		continue
 	fi
+	[ $i -eq 10 ] && [ -f /run/basedos/screen-held ] && splash "Starting..."
 	if [ $i -le 40 ]; then sleep 0.05; else sleep 0.5; fi
 done
 rm -f /run/basedos/said-nocard

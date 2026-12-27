@@ -736,14 +736,11 @@ static struct outset *get_set(int fd)
 {
 	struct outset *s = find_set(fd), *free_slot = NULL;
 	if (s) {
-		if (s->bad > 0) {
-			s->bad--;
-			return NULL;
-		}
-		if (s->bad == 0)
+		if (!s->bad)
 			return s;
-		s->bad = 0;          /* countdown over: try again below */
-		free_set(s, 0);
+		if (--s->bad)
+			return NULL;
+		free_set(s, 0);      /* countdown over: try again below */
 		free_slot = s;
 	} else {
 		prune_closed();

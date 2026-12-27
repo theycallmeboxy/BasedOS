@@ -273,6 +273,21 @@ aarch64-linux-gnu-strip usr/bin/basedos-keys
 aarch64-linux-gnu-gcc -O2 -static -Wall -o usr/sbin/basedos-shutdown-keys "$REPO/tools/boot-ui/basedos-shutdown-keys.c"
 aarch64-linux-gnu-strip usr/sbin/basedos-shutdown-keys
 install -D -m 644 "$REPO/tools/boot-ui/OFL-Terminus.txt" usr/share/licenses/basedos-splash/OFL-Terminus.txt
+
+echo "--- system: licences"
+# NOTICE.md: every part carries its licence, here. The userland's come from the two Buildroot trees;
+# the rest is what BasedOS builds or takes elsewhere (Terminus's and bash's are in already).
+BR_OUT=$(dirname "$BR_TARGET") bash "$REPO/tools/buildroot/build.sh" licenses "$SYS/usr/share/licenses"
+BR32_OUT=$(dirname "$BR32_TARGET") bash "$REPO/tools/buildroot/build.sh" --armhf licenses "$SYS/usr/share/licenses"
+install -D -m 644 "$REPO/LICENSE" usr/share/licenses/basedos/LICENSE
+install -D -m 644 "$REPO/NOTICE.md" usr/share/licenses/basedos/NOTICE.md
+install -D -m 644 "$REPO/licenses/GPL-2.0.txt" usr/share/licenses/basedos-panel/GPL-2.0.txt
+install -D -m 644 "$REPO/licenses/busybox.txt" usr/share/licenses/busybox/LICENSE
+install -D -m 644 "$REPO/licenses/SDL2.txt" usr/share/licenses/SDL2/LICENSE.txt
+install -D -m 644 "$REPO/tools/sdl2/patches/LICENSE" usr/share/licenses/SDL2/LICENSE.ArkOS-patches
+find usr/share/licenses -type d -exec chmod 755 {} +
+find usr/share/licenses -type f -exec chmod 644 {} +
+
 ln -sf /run/resolv.conf etc/resolv.conf
 ln -sf /run/machine-id etc/machine-id
 
@@ -316,7 +331,8 @@ echo "--- check: nothing of stock's in the system layer"
 # links into /stock aren't files). Checked against all of stock's root, not only the harvested
 # view: a file that is also anywhere in stock fails, unless BasedOS's own Buildroot build made the
 # same bytes (open-source data both build from the same upstream: alsa-lib's card configs, eudev's
-# rules). Only files of a size the system layer has are hashed.
+# rules). Licence texts are left out: stock carries the same public ones (the GPL, SDL's), and the
+# licences step above takes ours from the sources. Only files of a size the system layer has are hashed.
 python3 - "$SYS" "$VEN" "$W/stock-root" "$BR_TARGET" "$BR32_TARGET" <<'EOF'
 import hashlib, os, sys
 sys_root, ven, stock, br, br32 = sys.argv[1:6]
@@ -334,6 +350,8 @@ def files(top):
                 yield p
 ours = {}
 for p in files(sys_root):
+    if os.path.relpath(p, sys_root).startswith("usr/share/licenses/"):
+        continue
     ours.setdefault(os.path.getsize(p), []).append(p)
 def hashes(top):
     out = set()

@@ -38,6 +38,8 @@ aarch64-linux-gnu-gcc -O2 -static -Wall -o "$D/basedos-keys" "$REPO/tools/boot-u
 aarch64-linux-gnu-strip "$D/basedos-splash" "$D/basedos-keys"
 cp "$ZS/LICENSE" "$D/licenses/zstd-LICENSE"
 cp "$REPO/tools/boot-ui/OFL-Terminus.txt" "$D/licenses/OFL-Terminus.txt"
+cp "$REPO/licenses/busybox.txt" "$D/licenses/busybox-LICENSE"
+cp "$REPO/LICENSE" "$D/licenses/BasedOS-LICENSE"
 file "$D/zstd" "$D/basedos-splash" "$D/basedos-keys" | grep -v 'statically linked' && { echo "not static" >&2; exit 1; }
 
 rm -f "$OUT/recovery-initrd.uimg" "$OUT/recovery.scr"

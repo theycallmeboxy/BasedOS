@@ -6,6 +6,7 @@
 #   build.sh config     fetch and check Buildroot, apply the defconfig, check every option took
 #   build.sh sources    config, then list each package source Buildroot would download
 #   build.sh build      config, then build (the root lands in $BR_OUT/target)
+#   build.sh licenses <dir>  copy the built packages' licence texts into <dir> (licenses.py)
 #   build.sh --armhf ...  the same for the 32-bit root (basedos_gkd350hultra_armhf_defconfig,
 #                       in $BR32_OUT, default $BR_WORK/out-armhf): the libraries 32-bit ports need
 #                       ($BR_OUT, default $BR_WORK/out, is the 64-bit root's alone)
@@ -88,5 +89,8 @@ build)
 		make -s -C "$SRC" O="$BR_OUT" BR2_EXTERNAL="$REPO/buildroot" "$_pkg-dirclean"
 	done
 	make -C "$SRC" O="$BR_OUT" -j"$(nproc)" ;;
-*) echo "usage: $0 [--armhf] config|sources|build" >&2; exit 2 ;;
+licenses)
+	[ -n "${2:-}" ] || { echo "licenses: which folder?" >&2; exit 2; }
+	make -s -C "$SRC" O="$BR_OUT" show-info | python3 "$REPO/tools/buildroot/licenses.py" "$BR_OUT" "$2" ;;
+*) echo "usage: $0 [--armhf] config|sources|build|licenses <dir>" >&2; exit 2 ;;
 esac

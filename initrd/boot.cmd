@@ -39,15 +39,46 @@ if load ${bdev} ${kernel_addr_r} Image; then
 		fi
 	fi
 fi
+setenv fbmap ""
 if test "${loaded}${panel}" = "11"; then
 	# The panel at 60 Hz: its mode asks for 172.26 MHz, which the VOP can't make (it divides
 	# GPLL's 1188 MHz by a whole number: 169.714 MHz, so stock runs it at 59.11 Hz). Asking for
 	# 169.715 MHz with a shorter front porch gives 60.01 Hz (docs/power.md). If these don't
 	# take, the panel just runs at stock's timing. Stock's DTB file itself is never changed.
 	fdt addr ${fdt_addr_r}
-	fdt resize
+	fdt resize 8192
 	fdt set /dsi@27d80000/panel@0/display-timings/timing0 clock-frequency <169715000>
 	fdt set /dsi@27d80000/panel@0/display-timings/timing0 hfront-porch <124>
+	# Keep the logo of U-Boot up until BasedOS or the frontend draws: the kernel takes the panel
+	# over as it is, where it would otherwise restart it (black for a moment, and slower). U-Boot
+	# fills in the memory node (reg) with where its logo is; what else the kernel asks for, this
+	# U-Boot does not write: the logo (a 24-bit picture of the whole panel) and the mode. The mode
+	# is the one above, not the one of U-Boot, whose lines are longer: basedos_panel.ko corrects
+	# that in place. If reg stays 0, the kernel sets the panel up itself, as without this.
+	fdt mknode /reserved-memory drm-logo@0
+	fdt set /reserved-memory/drm-logo@0 compatible "rockchip,drm-logo"
+	fdt set /reserved-memory/drm-logo@0 reg <0 0 0 0>
+	fdt set /reserved-memory/drm-logo@0 phandle <0x1000>
+	fdt set /display-subsystem memory-region <0x1000>
+	fdt set /display-subsystem memory-region-names "drm-logo"
+	fdt set /display-subsystem/route/route-dsi logo,offset <0>
+	fdt set /display-subsystem/route/route-dsi logo,width <1440>
+	fdt set /display-subsystem/route/route-dsi logo,height <1600>
+	fdt set /display-subsystem/route/route-dsi logo,bpp <24>
+	fdt set /display-subsystem/route/route-dsi video,clock <169715>
+	fdt set /display-subsystem/route/route-dsi video,hdisplay <1440>
+	fdt set /display-subsystem/route/route-dsi video,vdisplay <1600>
+	fdt set /display-subsystem/route/route-dsi video,crtc_hsync_end <1594>
+	fdt set /display-subsystem/route/route-dsi video,crtc_vsync_end <1640>
+	fdt set /display-subsystem/route/route-dsi video,vrefresh <60>
+	fdt set /display-subsystem/route/route-dsi video,flags <10>
+	fdt set /display-subsystem/route/route-dsi video,aspect_ratio <0>
+	fdt set /display-subsystem/route/route-dsi overscan,left_margin <100>
+	fdt set /display-subsystem/route/route-dsi overscan,right_margin <100>
+	fdt set /display-subsystem/route/route-dsi overscan,top_margin <100>
+	fdt set /display-subsystem/route/route-dsi overscan,bottom_margin <100>
+	# The text console stays off the panel, or it would clear the logo.
+	setenv fbmap ",map:1"
 fi
 if test "${loaded}" = "1"; then
 	# loglevel=1: only emergencies on the console, BasedOS's boot screen shows the rest.
@@ -61,7 +92,7 @@ if test "${loaded}" = "1"; then
 	# systemd.show_status, loglevel 1) and without RAID6, which stock doesn't use either; its SSH
 	# is its own setting, not the kernel's "ssh". Only boot.scr.stock, below, boots stock with
 	# stock's own.
-	setenv bootargs "fbcon=rotate:${rotate} console=/dev/ttyFIQ0 quiet loglevel=1 consoleblank=0 vt.global_cursor_default=0 rdinit=/basedos/init initcall_blacklist=raid6_select_algo rcupdate.rcu_expedited=1 basedos.disk=mmcblk${devnum}"
+	setenv bootargs "fbcon=rotate:${rotate}${fbmap} console=/dev/ttyFIQ0 quiet loglevel=1 consoleblank=0 vt.global_cursor_default=0 rdinit=/basedos/init initcall_blacklist=raid6_select_algo rcupdate.rcu_expedited=1 basedos.disk=mmcblk${devnum}"
 	booti ${kernel_addr_r} ${ramdisk_addr_r} ${fdt_addr_r}
 fi
 

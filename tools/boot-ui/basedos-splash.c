@@ -486,6 +486,10 @@ out:
 	}
 	if (preview)
 		return rc;
+	/* Put the framebuffer on the panel: with U-Boot's logo kept up (initrd/boot.cmd), nothing has
+	 * yet. Refused while a frontend has the display, which is right. */
+	if (!rc)
+		ioctl(fd, FBIOPAN_DISPLAY, &vi);
 	munmap(map, size);
 	close(fd);
 	return rc;

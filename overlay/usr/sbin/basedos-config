@@ -130,7 +130,8 @@ wifi_network() {
 	else
 		_key=key_mgmt=NONE
 	fi
-	(umask 077; printf 'ctrl_interface=/run/wpa_supplicant\nupdate_config=0\nnetwork={\n\tssid=%s\n\t%s\n}\n' \
+	# scan_ssid: a hidden network answers only when asked for by name.
+	(umask 077; printf 'ctrl_interface=/run/wpa_supplicant\nupdate_config=0\nnetwork={\n\tssid=%s\n\tscan_ssid=1\n\t%s\n}\n' \
 		"$1" "$_key" > "$WIFI_CONF")
 	_shown=$(printf '%s' "$2" | sed 's/[^ -~]/?/g')
 	log "BasedOS Wi-Fi: $4, $_shown"

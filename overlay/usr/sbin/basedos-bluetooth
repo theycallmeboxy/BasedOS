@@ -31,6 +31,19 @@ BT_UART="" BT_BAUD="" BT_ATTACH=""
 
 running() { [ -f $PID ] && kill -0 "$(cat $PID)" 2>/dev/null; }
 
+# Does bluetoothd have its name on the bus?
+on_bus() {
+	dbus-send --system --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus \
+		org.freedesktop.DBus.NameHasOwner string:org.bluez 2>/dev/null | grep -q 'boolean true'
+}
+
+undo() {
+	stop_pidfile $PID
+	stop_pidfile $ATT
+	rfkill_set 1
+	dbus_down $PID
+}
+
 # rfkill_set 0|1: unblock (0) or block (1) every Bluetooth radio, through sysfs (no rfkill tool).
 rfkill_set() {
 	for _r in /sys/class/rfkill/rfkill*; do
@@ -60,15 +73,21 @@ start)
 	dbus_up || { stop_pidfile $ATT; rfkill_set 1; exit 1; }
 	/usr/libexec/bluetooth/bluetoothd -n >> $OUT 2>&1 &
 	echo $! > $PID
+	_i=0
+	until on_bus; do
+		if ! running || [ $_i -ge 100 ]; then
+			log "bluetoothd didn't come up on the bus (see $OUT)"
+			undo
+			exit 1
+		fi
+		usleep 50000; _i=$((_i + 1))
+	done
 	hciconfig hci0 up 2>> $OUT
 	log "Bluetooth started"
 	;;
 stop)
 	running || [ -f $ATT ] || exit 0
-	stop_pidfile $PID
-	stop_pidfile $ATT
-	rfkill_set 1
-	dbus_down $PID
+	undo
 	log "Bluetooth stopped"
 	;;
 status)

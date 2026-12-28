@@ -100,7 +100,7 @@ frontend_ssh_conf() {
 
 # frontend_wants_ssh <entry>: is <entry> listed there?
 frontend_wants_ssh() {
-	sed 's/#.*//; s/^[[:blank:]]*//; s/[[:blank:]]*$//' "$(frontend_ssh_conf)" 2>/dev/null | grep -qxF "$1"
+	2>/dev/null tr -d '\r' < "$(frontend_ssh_conf)" | sed 's/#.*//; s/^[[:blank:]]*//; s/[[:blank:]]*$//' | grep -qxF "$1"
 }
 
 # button_code <button>: the Linux key code of a button as labelled on the 350H Ultra (its pad
@@ -130,7 +130,7 @@ button_label() {
 # held right now (basedos-keys reads every input device once, a few ms), nothing if none is.
 boot_key_action() {
 	_held=" $(/usr/bin/basedos-keys 2>/dev/null | tr '\n' ' ') "
-	grep -v '^[[:space:]]*\(#\|$\)' "$(boot_keys_conf)" 2>/dev/null | while read -r _b _a _arg; do
+	2>/dev/null tr -d '\r' < "$(boot_keys_conf)" | grep -v '^[[:space:]]*\(#\|$\)' | while read -r _b _a _arg; do
 		_c=$(button_code "$_b") || continue
 		case "$_held" in *" $_c "*) echo "$_b $_a${_arg:+ $_arg}"; break ;; esac
 	done
@@ -140,7 +140,7 @@ boot_key_action() {
 # only, if given), for the boot screen: "@<button> <what it does>", which basedos-splash puts
 # beside the button itself (Select, Start) or lists.
 boot_key_hints() {
-	grep -v '^[[:space:]]*\(#\|$\)' "$(boot_keys_conf)" 2>/dev/null | while read -r _b _a _arg; do
+	2>/dev/null tr -d '\r' < "$(boot_keys_conf)" | grep -v '^[[:space:]]*\(#\|$\)' | while read -r _b _a _arg; do
 		button_code "$_b" >/dev/null || continue
 		[ $# -eq 0 ] || case " $* " in *" $_a "*) ;; *) continue ;; esac
 		case "$_a" in

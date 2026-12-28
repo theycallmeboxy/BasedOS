@@ -7,4 +7,5 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
 	xz-utils bzip2 gzip libncurses-dev dash squashfs-tools \
 	cmake ninja-build pkg-config gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
 	libdrm-dev libgbm-dev libasound2-dev \
+	flex bison libssl-dev libelf-dev \
 	&& rm -rf /var/lib/apt/lists/*

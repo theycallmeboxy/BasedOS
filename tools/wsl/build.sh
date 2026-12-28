@@ -19,6 +19,12 @@ rm -f "$REPO/out/build.sha256"
 sh "$REPO/tools/wsl/syntax.sh"
 # The stock build's name, without the carriage return a Windows-written BUILD file carries.
 tr -d '\r' < "$STOCK/BUILD" > "$W/STOCK_BUILD"
+# $STOCK's files must be that build's (manifest/stock-builds.txt): release.info pins their hashes.
+awk -v s="[$(cat "$W/STOCK_BUILD")]" '/^\[/ { on = $0 == s; next } on && NF == 2 { print $1 "  " $2 }' \
+	"$REPO/manifest/stock-builds.txt" > "$W/stock.sha256"
+[ -s "$W/stock.sha256" ] || { echo "manifest/stock-builds.txt doesn't list stock build $(cat "$W/STOCK_BUILD")" >&2; exit 1; }
+(cd "$STOCK" && sha256sum -c --quiet "$W/stock.sha256") ||
+	{ echo "$STOCK doesn't match manifest/stock-builds.txt (a file missing or altered)" >&2; exit 1; }
 # Stock's root, unpacked once per stock build (the links into /stock are made against it, and the
 # BUILD_ID the layer needs comes from it; lib32-gaps reads it). stock-root.build says which build
 # it is, and is written only once an unpack has finished: another STOCK, or an unpack that didn't
@@ -29,8 +35,13 @@ if [ "$(cat "$W/stock-root.build" 2>/dev/null)" != "$(cat "$W/STOCK_BUILD")" ] |
 	cp "$W/STOCK_BUILD" "$W/stock-root.build"
 fi
 
-# sdl2_current <prepared dir> <arch>: 0 if that SDL2 build is of the SDL commit and the patches
-# tools/sdl2 has now (its build-info records them), so it needn't be built again.
+# script_line <build script>: the build-info line naming the script a prepared/ part was built with,
+# so a change to its flags builds the part again.
+script_line() {
+	echo "script $(sha256sum < "$1" | cut -c1-16)"
+}
+# sdl2_current <prepared dir> <arch>: 0 if that SDL2 build is of the SDL commit, the patches and
+# the build script tools/sdl2 has now (its build-info records them), so it needn't be built again.
 sdl2_current() {
 	_i=$1/libSDL2.build-info
 	[ -f "$_i" ] || return 1
@@ -40,6 +51,7 @@ sdl2_current() {
 	[ "$2" = aarch64 ] || grep -qx 'pulseaudio ON' "$_i" || return 1
 	_v=$(sed -n 's/^SDL_COMMIT=\([0-9a-f]*\).*/\1/p' "$REPO/tools/sdl2/build.sh")
 	grep -q "^SDL $_v " "$_i" || return 1
+	grep -qx "$(script_line "$REPO/tools/sdl2/build.sh")" "$_i" || return 1
 	_n=0
 	for _p in "$REPO"/tools/sdl2/patches/sdl2-patch*; do
 		grep -qx "patch ${_p##*/} $(sha256sum < "$_p" | cut -c1-16)" "$_i" || return 1
@@ -52,6 +64,7 @@ sdl2_current "$REPO/prepared/sdl2" aarch64 || {
 	echo "--- SDL2 (64-bit): building (missing or out of date)"
 	rm -rf "$REPO/prepared/sdl2"
 	bash "$REPO/tools/sdl2/build.sh" "$STOCK/SYSTEM" "$REPO/prepared/sdl2"
+	script_line "$REPO/tools/sdl2/build.sh" >> "$REPO/prepared/sdl2/libSDL2.build-info"
 }
 # BasedOS's userland (glibc, OpenSSH, wpa_supplicant and wpa_cli, ALSA, ...): about an hour the first
 # time, then only what changed.
@@ -63,17 +76,18 @@ sdl2_current "$REPO/prepared/sdl2-armhf" armhf || {
 	echo "--- SDL2 (32-bit): building (missing or out of date)"
 	rm -rf "$REPO/prepared/sdl2-armhf"
 	SDL2_ARCH=armhf bash "$REPO/tools/sdl2/build.sh" "$STOCK/SYSTEM" "$REPO/prepared/sdl2-armhf"
+	script_line "$REPO/tools/sdl2/build.sh" >> "$REPO/prepared/sdl2-armhf/libSDL2.build-info"
 }
-# bash: built again when tools/bash/build.sh names another version than the one in prepared/.
-BASH_VER=$(sed -n 's/^VER=//p' "$REPO/tools/bash/build.sh")
-grep -q "^bash $BASH_VER," "$REPO/prepared/bash/build-info" 2>/dev/null || {
-	echo "--- bash $BASH_VER: building (missing or another version)"
+# bash: built again when tools/bash/build.sh (its version included) changes.
+grep -qx "$(script_line "$REPO/tools/bash/build.sh")" "$REPO/prepared/bash/build-info" 2>/dev/null || {
+	echo "--- bash: building (missing or out of date)"
 	rm -rf "$REPO/prepared/bash"
 	bash "$REPO/tools/bash/build.sh" "$REPO/prepared/bash"
+	script_line "$REPO/tools/bash/build.sh" >> "$REPO/prepared/bash/build-info"
 }
 # The panel refresh module (kernel/basedos-panel, docs/panel-refresh.md), built against the stock
-# kernel's configuration: again when its sources or build script change.
-PANEL_SUM=$(cat "$REPO/kernel/basedos-panel/basedos_panel.c" "$REPO/kernel/basedos-panel/Makefile" "$REPO/tools/wsl/build-panel-module.sh" | sha256sum | cut -c1-16)
+# kernel's configuration: again when its sources, build script or stock's kernel change.
+PANEL_SUM=$(cat "$REPO/kernel/basedos-panel/basedos_panel.c" "$REPO/kernel/basedos-panel/Makefile" "$REPO/tools/wsl/build-panel-module.sh" "$STOCK/Image" | sha256sum | cut -c1-16)
 grep -qx "sources $PANEL_SUM" "$REPO/prepared/basedos-panel/build-info" 2>/dev/null || {
 	echo "--- basedos_panel.ko: building (missing or out of date)"
 	rm -rf "$REPO/prepared/basedos-panel"

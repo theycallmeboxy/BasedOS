@@ -26,6 +26,10 @@ esac
 # The build carries the release's name (/etc/basedos-release, the maintenance screen,
 # basedos-update): tag the commit first (git tag -a <tag>), then build, then release.
 [ "$BUILD" = "$TAG" ] || { echo "out/ is build $BUILD, not $TAG: tag the commit $TAG first, then build again" >&2; exit 1; }
+# The .based is named and versioned by VERSION: the tag's version (v0.0.4-pre.2 is 0.0.4) must be it.
+_v=${TAG#v}; _v=${_v%%-*}
+_have=$(git -C "$REPO" show "$TAG:VERSION" | tr -d '\r')
+[ "$_have" = "$_v" ] || { echo "$TAG's VERSION is $_have, not $_v: set VERSION, commit, tag and build again" >&2; exit 1; }
 (cd "$OUT" && grep -v '^#' build.sha256 | sha256sum -c --quiet) ||
 	{ echo "out/'s files aren't the ones build $BUILD made: build again" >&2; exit 1; }
 [ "$(tar -xOf "$OUT"/basedos-*.based manifest 2>/dev/null | sed -n 's/^build=//p')" = "$TAG" ] &&

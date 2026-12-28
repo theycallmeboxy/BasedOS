@@ -43,11 +43,10 @@ if [ ! -f "$SRC/Makefile" ]; then
 	mv "$SRC.part" "$SRC"
 fi
 
-# The stock config, from the stock Image (CONFIG_IKCONFIG).
-if [ ! -s "$W/stock-kernel.config" ] || [ "$STOCK/Image" -nt "$W/stock-kernel.config" ]; then
-	sh "$SRC/scripts/extract-ikconfig" "$STOCK/Image" > "$W/stock-kernel.config.part"
-	mv "$W/stock-kernel.config.part" "$W/stock-kernel.config"
-fi
+# The stock config, from the stock Image (CONFIG_IKCONFIG). Every time: a kept one may be from
+# another BASEDOS_STOCK.
+sh "$SRC/scripts/extract-ikconfig" "$STOCK/Image" > "$W/stock-kernel.config.part"
+mv "$W/stock-kernel.config.part" "$W/stock-kernel.config"
 
 # Kernel release exactly 6.1.118: the tree's SUBLEVEL differs; no local version, no git suffix.
 sublevel=${WANT##*.}

@@ -43,6 +43,15 @@ for t in out:aarch64 out-armhf:armhf; do
 		exit 1
 	}
 	rm -f "$S/.config.now" "$S/.config.legal"
+	# A new version or patch (or BasedOS's own package source) reaches a build through a fresh
+	# unpack or copy, with no change to .config: legal-info must be newer than every one.
+	_new=$(find "$BRW/${t%%:*}/build" -mindepth 2 -maxdepth 2 \
+		\( -name .stamp_patched -o -name .stamp_rsynced \) -newer "$L/manifest.csv")
+	[ -z "$_new" ] || {
+		echo "packages built since legal-info in $L was made: make legal-info again" >&2
+		printf '%s\n' "$_new" | head -5 >&2
+		exit 1
+	}
 	mkdir -p "$S/buildroot/${t#*:}"
 	cp -r "$L/manifest.csv" "$L/buildroot.config" "$L/licenses" "$L/README" "$S/buildroot/${t#*:}/"
 	cp -rn "$L/sources/." "$S/buildroot/sources/"

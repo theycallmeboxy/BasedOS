@@ -13,13 +13,17 @@ files() {
 	git ls-files 2>/dev/null && [ -n "$(git ls-files 2>/dev/null | head -n 1)" ] && return
 	find . \( -name .git -o -name out -o -name prepared -o -name work -o -name __pycache__ \) -prune -o -type f -print | sed 's#^\./##'
 }
-for f in $(files); do
+# A line at a time (names have spaces), from a here-document: a pipe would lose rc in a subshell.
+list=$(files)
+while IFS= read -r f; do
 	[ -f "$f" ] || continue
 	case "$(head -n 1 "$f" 2>/dev/null)" in
 	'#!'*bash*) check bash "$f" ;;
 	'#!'*/sh|'#!'*/sh' '*|'#!'*busybox' sh'*|'#!'*/ash*) check dash "$f" ;;
 	esac
-done
+done <<EOF
+$list
+EOF
 # Sourced, no first line to go by: the device's helpers, and screen.sh (also sourced by
 # basedos-setup.sh under stock's /bin/sh, BusyBox ash).
 for f in overlay/usr/lib/basedos/functions overlay/usr/share/basedos/stock/screen.sh tools/wsl/needs.sh tools/wsl/syntax.sh; do

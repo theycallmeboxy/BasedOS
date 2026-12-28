@@ -75,6 +75,8 @@ Installs this setup's version of BasedOS again. When it's done:
 - SSH: power off, then power on to start BasedOS.
 - Card: choose **Restart now** to start BasedOS.
 
+If BasedOS was disabled, it stays disabled: enable it again from [BasedOS Manager](#basedos-manager).
+
 #### Make a recovery card
 
 Writes a backup of the eMMC, and a small system that can restore it, to an SD card of 8 GB or
@@ -103,7 +105,7 @@ If an SD card was not properly unmounted, or otherwise won't mount on boot, Base
 repairs it before starting the frontend.
 
 The stock OS uses a card that wasn't unmounted cleanly without checking it. When booting the stock
-OS with such a card, BasedOS asks first: **A** checks the card, **B** starts the stock OS without
+OS from BasedOS (a boot key or the maintenance menu) with such a card, BasedOS asks first: **A** checks the card, **B** starts the stock OS without
 the check.
 
 ## Escape hatch and boot overrides
@@ -111,7 +113,7 @@ the check.
 ### Escape hatch
 
 If the system hangs, hold **Volume Up + Volume Down** for 3 seconds to have BasedOS initiate a
-shutdown. This works on any screen.
+shutdown. This works on any screen, except while BasedOS checks its storage or the SD card at boot.
 Running programs get 3 seconds to save and quit, then the 350H Ultra powers off.
 
 ### Boot keys
@@ -128,16 +130,18 @@ Other buttons can be set to open the maintenance menu, the stock OS, or a differ
 card. Copy `/usr/share/basedos/boot-keys.conf` to one of these places and edit the copy:
 
 - From maintenance mode, over SSH: `/data/boot-keys.conf`
-- From the stock OS: `/storage/basedos-data/boot-keys.conf`
+- From the stock OS: `/storage/basedos-data/boot-keys.conf` (the stock OS can't see the original:
+  take it from [GitHub](https://github.com/theycallmeboxy/BasedOS/blob/main/overlay/usr/share/basedos/boot-keys.conf))
 
-The file explains the format and the button names. The boot screen shows the buttons that are set.
+The file explains the format and the button names. The boot screen shows up to three
+of the buttons that are set.
 
 ## Maintenance menu
 
 Holding Select while powering on enters the maintenance menu. From this screen, device information
 is displayed and various BasedOS functions can be completed on device. Additionally, BasedOS will
 connect to Wi-Fi and enable its SSH server. By default it will use password `root` and the last
-SSID the stock OS connected to. See [basedos.conf](#basedos-conf) for modifying these settings.
+SSID the stock OS connected to. See [basedos.conf](#basedosconf) for modifying these settings.
 
 - **Boot Stock OS**
 - **Update BasedOS**: Install updates from the SD card or OTA. See [Updates](#updates).
@@ -177,10 +181,10 @@ are utilized in two cases:
 Since maintenance mode does not have a user facing Wi-Fi manager, to provide consistency in
 multi-SSID environments, it will only attempt to connect to exactly one SSID. By default, BasedOS
 automatically uses the SSID the stock OS last connected to. It can be manually configured in
-[basedos.conf](#basedos-conf).
+[basedos.conf](#basedosconf).
 
 BasedOS's SSH user is `root`. The default password is `root`, but it can be set in
-[basedos.conf](#basedos-conf).
+[basedos.conf](#basedosconf).
 
 ### basedos.conf
 
@@ -204,7 +208,7 @@ Each BasedOS release has an update file, `basedos-gkd350hultra-<version>.based`.
 as pre-releases on GitHub are previews. BasedOS installs an update only when asked:
 
 - **From the frontend**, if it supports it (spruce's firmware update app does). It downloads the
-  newest release or preview, or uses a `.based` already at the root of the SD card, then restarts
+  newest release, or uses a `.based` already at the root of the SD card, then restarts
   to install it.
 - **From the maintenance menu**, under **Update BasedOS**:
   - **Install from SD card**: lists the `.based` files at the root of the SD card, older ones too,
@@ -219,7 +223,8 @@ stock OS will boot.
 A `.based` on the card is deleted once installed. One that BasedOS won't install is renamed so it
 isn't offered again:
 
-- `.based.skipped`: not newer than the installed version, when the frontend asks for an update.
+- `.based.skipped`: not newer than the installed version, or already installed once, when the
+  frontend asks for an update.
 - `.based.refused`: made for another device or stock OS build, when the frontend asks for an
   update.
 - `.based.failed`: failed to verify while installing, from anywhere.

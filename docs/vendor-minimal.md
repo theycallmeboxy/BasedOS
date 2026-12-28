@@ -73,8 +73,8 @@ newer), as a `br2-external` tree in this repo. Packages are Buildroot's names.
 
 Also from the same build, for PortMaster's ports (the list of 2026-11-19): `libgomp` (toolchain),
 `luajit`, `enet`, `json-c`, `libevdev`, `speexdsp`, `libusb`, `libcurl`,
-`fluidsynth`, `libxml2`, `harfbuzz`, `libjpeg-turbo`, `tiff`; and the commands `taskset`
-(`util-linux`), `stdbuf` (`coreutils`), `getconf` and `iconv` (glibc), `file`, `zstd`. For the
+`fluidsynth`, `harfbuzz`, `libjpeg-turbo`, `tiff`; and the commands `taskset`
+(`util-linux`), `stdbuf` (`coreutils`), `getconf` (glibc), `file`, `zstd`. For the
 maintenance menu's Install from OTA (2026-12-08): the `curl` command (`libcurl`'s), Mozilla's CA
 bundle (`ca-certificates`) and `jq`.
 

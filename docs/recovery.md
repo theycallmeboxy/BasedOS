@@ -67,8 +67,8 @@ resize log, the MBR disk ID), so they aren't listed here.
 
 ## Recovery card (basedos-setup)
 
-`basedos-setup.sh` ("Make a recovery card", or offered before an install, repair or
-uninstall) makes a card that restores the
+`basedos-setup.sh` ("Make a recovery card", or offered before an install)
+makes a card that restores the
 built-in storage with no PC, then or later. Tested 2026-11-20 (pre.3): made on the device, booted,
 the backup checked, and a real restore verified byte for byte against the card's backup and the
 PC backup (with the earlier hold-A screen). Used again 2026-11-21, with a card made at pre.7 (the
@@ -143,6 +143,7 @@ for d in rk3576-gkd-atom rk3576-gkd-atom-hdmi rk3576-gkd-atom-usbdp; do
 gkdssh.py push $W /tmp/rescue-files
 gkdssh.py script tools/rescue/make-rescue-card.sh probe          # shows the card's CID
 gkdssh.py script tools/rescue/make-rescue-card.sh write <CID>    # erases that card
+zstd <backup>/mmcblk0.img                                        # optional, with the next line
 gkdssh.py push <backup>/mmcblk0.img.zst /run/rescue-card/p2/rescue-backup/mmcblk0.img.zst   # optional
 gkdssh.py script tools/rescue/make-rescue-card.sh finish         # unmount and reboot into it
 ```

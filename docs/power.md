@@ -42,7 +42,7 @@ enough to justify a second cluster in the modes:
 | Overclock | A72s (4-7) | 2208 MHz |
 
 The values are in the 350H Ultra's cfg, and spruce's own mode functions apply them, with no
-350H Ultra overrides. `set_smart` sets `conservative` on cpu4's policy (dArkMossCommon's
+350H Ultra overrides. `set_smart` sets `conservative` on cpu4's policy (spruce's
 `CPU_SMART_GOVENOR` only reaches cpu0's), and the cfg points `CONSERVATIVE_POLICY_DIR` at
 `policy4/conservative` so spruce's thresholds land on the A72s. cpu0 is parked too: every
 interrupt moves to cpu4, and spruce's writes to cpu0's cpufreq fail harmlessly. Checked after a
@@ -103,7 +103,7 @@ Each mode sets CPU, GPU and DMC together, through spruce's shared functions:
 | Performance | A72s, performance 2016 | performance (900) | performance (2112) |
 | Overclock | A72s, performance 2208 | performance (900; no higher step) | performance (2112) |
 
-The GPU governors come from dArkMossCommon.cfg and match the Flip's and the Smart Pro S's grouping.
+The GPU governors come from the 350H Ultra's cfg and match the Flip's and the Smart Pro S's grouping.
 
 ## A72 clock steps, 1800 to 2304 MHz (2026-11-17)
 

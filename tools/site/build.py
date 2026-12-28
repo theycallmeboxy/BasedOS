@@ -198,7 +198,9 @@ def wordmark_svg(glyphs, label="BasedOS"):
 # --- Markdown (what the docs use) -----------------------------------------------------------
 
 def slug(text, seen):
-    s = re.sub(r"[^a-z0-9]+", "-", re.sub(r"<[^>]+>", "", text).lower()).strip("-") or "section"
+    # As GitHub makes them, so the docs' links to headings work on both.
+    s = re.sub(r"<[^>]+>", "", text).strip().lower()
+    s = re.sub(r"[^\w\- ]", "", s).replace(" ", "-") or "section"
     base, i = s, 2
     while s in seen:
         s = "%s-%d" % (base, i)

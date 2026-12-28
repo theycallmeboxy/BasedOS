@@ -58,7 +58,7 @@ it, choosing and joining networks from its own menus.
 ### SSH
 
 Most frontends run their own SSH server. Some, such as NextUI, ship none and expect the OS to provide one. For these, BasedOS starts its own
-SSH server (user `root`, password from [basedos.conf](user-guide.md#basedos-conf)) before loading the
+SSH server (user `root`, password from [basedos.conf](user-guide.md#basedosconf)) before loading the
 frontend.
 
 The frontends that get BasedOS's SSH are listed in `/usr/share/basedos/frontend-ssh.conf`, one per
@@ -66,7 +66,8 @@ line, by the file on the SD card that starts them (NextUI's is `.tmp_update/upda
 list, copy the file to one of these places and edit the copy:
 
 - From maintenance mode, over SSH: `/data/frontend-ssh.conf`
-- From the stock OS: `/storage/basedos-data/frontend-ssh.conf`
+- From the stock OS: `/storage/basedos-data/frontend-ssh.conf` (the stock OS can't see the original:
+  take it from [GitHub](https://github.com/theycallmeboxy/BasedOS/blob/main/overlay/usr/share/basedos/frontend-ssh.conf))
 
 ## Maskrom restore
 

@@ -83,6 +83,27 @@ menu on the panel (`basedos.log`):
 
 BusyBox's `readahead` doesn't do this: it returned at once and the file still took 0.6 s to read.
 
+## 2026-12-28: slow boots, and U-Boot's logo kept up
+
+About one boot in three reached `rcS` 0.6 s late. The kernel's own log (`initcall_debug`, driver
+probes and each message on the USB-C controller's bus; 18 boots, 6 slow) showed where: the USB2 PHY
+of the USB-C port works out which kind of charger is connected, and keeps the port locked for up to
+0.68 s meanwhile. The USB controller and the USB-C controller (husb311) start at the same time; when
+they lost that race, the boot waited for the lock. In every slow boot husb311's start took 0.7 s
+instead of about 15 ms.
+
+`initrd/boot.cmd` now sets `rockchip,vbus-always-on` on that PHY's port, a property of stock's driver,
+which leaves the detection out. Nothing found here uses its answer: USB-C charging is settled by
+husb311 and the charger chip.
+
+Checked with it: charging from a USB-C charger (12 V), a 5 V charger and a Mac; a USB DAC, also after
+sleep; sleep on battery and while charging; the charger waking the unit; the unit as a USB device of
+the Mac (a test serial port, which needed the gadget's `max_speed` set to `high-speed`).
+
+With this, the files read ahead and U-Boot's logo kept up (`boot.cmd`: the kernel takes the panel over
+as it is), twelve boots in a row, at least four of them on battery and the last three with a logo on
+the card, had spruce's menu up at 2.75 to 3.08 s of uptime, against 3.8 to 5.0 s before.
+
 ## Safeguard cost
 
 The boot-attempt counter (the initrd mounts p2, counts and unmounts) and the maintenance-mode key

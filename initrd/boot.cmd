@@ -39,14 +39,20 @@ if load ${bdev} ${kernel_addr_r} Image; then
 		fi
 	fi
 fi
+if test "${loaded}" = "1"; then
+	fdt addr ${fdt_addr_r}
+	fdt resize 8192
+	# No charger detection by the USB port (its USB2 PHY): it keeps the port locked for 0.65 s, and
+	# about one boot in three waited for it (docs/boot-time.md). Charging does not use its answer:
+	# the USB-C controller (husb311) and the charger chip (bq25892) settle that themselves.
+	fdt set /syscon@2602e000/usb2-phy@0/otg-port rockchip,vbus-always-on
+fi
 setenv fbmap ""
 if test "${loaded}${panel}" = "11"; then
 	# The panel at 60 Hz: its mode asks for 172.26 MHz, which the VOP can't make (it divides
 	# GPLL's 1188 MHz by a whole number: 169.714 MHz, so stock runs it at 59.11 Hz). Asking for
 	# 169.715 MHz with a shorter front porch gives 60.01 Hz (docs/power.md). If these don't
 	# take, the panel just runs at stock's timing. Stock's DTB file itself is never changed.
-	fdt addr ${fdt_addr_r}
-	fdt resize 8192
 	fdt set /dsi@27d80000/panel@0/display-timings/timing0 clock-frequency <169715000>
 	fdt set /dsi@27d80000/panel@0/display-timings/timing0 hfront-porch <124>
 	# Keep the logo of U-Boot up until BasedOS or the frontend draws: the kernel takes the panel

@@ -164,6 +164,11 @@ maintenance)
 	# Said above the status line, which the card check uses for its seconds.
 	printf '!MAINTENANCE MODE\n%s registered: you can let go.\n' "$(button_label "$_key")" > "$SPLASH_INFO"
 	say "Starting maintenance mode..." "boot keys read before the card: $_key, maintenance" ;;
+*)
+	# A frontend starts: read the Mali library into memory now, in the background. It's the biggest
+	# file a frontend waits for (55 MB, half a second from the eMMC; docs/boot-time.md). cat, not
+	# BusyBox's readahead: that returns at once with little of it read (tried on the unit).
+	cat /usr/lib/libmali.so.1 > /dev/null 2>&1 & ;;
 esac
 
 # Then the card: the frontend is what the user is waiting for. Often not probed yet this early;

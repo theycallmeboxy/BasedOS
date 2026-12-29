@@ -65,6 +65,24 @@ Also since 2026-11-19:
 - The card is polled every 50 ms for the first 2 s (was 0.5 s), and the clock is set from the RTC
   before `e2fsck` checks `/data`.
 
+## 2026-12-28: files read ahead
+
+From a cold start PyUI took 1.96 s to its first picture, with its files already in memory 0.81 s:
+most of the wait was reading files. The biggest is stock's Mali library (55 MB, 0.5 s from the
+eMMC), which any frontend drawing with GL loads. `rcS` now reads it in the background once the boot
+keys are read (not for the stock OS or maintenance mode), and the spruce fork reads Python and
+PyUI's own files while its start-up scripts run (`read_menu_files_ahead` in `GKD350HUltra.sh`).
+
+Eight boots on the unit, every other one with both reads, from `rcS`'s boot line to spruce's
+menu on the panel (`basedos.log`):
+
+| | Boots | Mean |
+|---|---|---|
+| Without | 2.69, 2.66, 2.45, 2.50 s | 2.58 s |
+| With | 1.94, 1.91, 1.94, 1.84 s | 1.91 s |
+
+BusyBox's `readahead` doesn't do this: it returned at once and the file still took 0.6 s to read.
+
 ## Safeguard cost
 
 The boot-attempt counter (the initrd mounts p2, counts and unmounts) and the maintenance-mode key

@@ -38,7 +38,10 @@
 #define VOP_VP0_VACT_ST_END	0xc54
 #define VP_STANDBY		BIT(31)
 #define VTOTAL_IMD		BIT(15)
+/* Commit video port 0 at the next frame; without bit 15 only "immediate" fields take effect. */
+#define CFG_DONE_VP0		(BIT(16) | BIT(15) | BIT(0))
 /* DSI2 */
+#define DSI_IPI_VID_HLINE_MAN_CFG	0x31c
 #define DSI_IPI_VID_VFP_MAN_CFG	0x33c
 
 #define SAFE_MIN_MHZ		48000
@@ -173,6 +176,74 @@ static int write_vtotal(u32 reg)
 static void set_vfp(u32 vfp)
 {
 	writel(vfp & 0x1fff, dsi + DSI_IPI_VID_VFP_MAN_CFG);
+}
+
+/* The line length and vsync widths of the panel's mode in the device tree, 0 if it isn't there. */
+static int dt_timing(struct device_node *dsi_np, u32 *ht, u32 *hsync, u32 *vt, u32 *vsync)
+{
+	static const char * const names[] = {
+		"hactive", "hfront-porch", "hsync-len", "hback-porch",
+		"vactive", "vfront-porch", "vsync-len", "vback-porch",
+	};
+	struct device_node *panel, *timings, *t;
+	u32 v[ARRAY_SIZE(names)];
+	int i, ret = -ENOENT;
+
+	panel = of_get_child_by_name(dsi_np, "panel");
+	timings = of_get_child_by_name(panel, "display-timings");
+	t = timings ? of_get_next_child(timings, NULL) : NULL;
+	if (t) {
+		for (i = 0, ret = 0; i < ARRAY_SIZE(names) && !ret; i++)
+			ret = of_property_read_u32(t, names[i], &v[i]);
+	}
+	of_node_put(t);
+	of_node_put(timings);
+	of_node_put(panel);
+	if (ret)
+		return ret;
+	*ht = v[0] + v[1] + v[2] + v[3];
+	*hsync = v[2];
+	*vt = v[4] + v[5] + v[6] + v[7];
+	*vsync = v[6];
+	return 0;
+}
+
+/*
+ * The kernel can take the panel over from U-Boot as it is, U-Boot's logo still showing
+ * (initrd/boot.cmd). It then believes the panel runs the device tree's 60 Hz mode, but U-Boot
+ * set GKD's, with a longer line. Shorten the line in place, so the two agree. Does nothing when
+ * the driver set the mode itself, or when more than the line length differs. Under lock, with
+ * the hardware held.
+ */
+static void match_boot_timing(struct device_node *dsi_np)
+{
+	u32 ht, hsync, vt, vsync, hreg, vreg, old, hline;
+	int i;
+
+	if (port_active() || dt_timing(dsi_np, &ht, &hsync, &vt, &vsync))
+		return;
+	hreg = vrd(VOP_VP0_HTOTAL_HS_END);
+	vreg = vrd(VOP_VP0_VTOTAL_VS_END);
+	old = live_htotal();
+	if (!old || old == ht)
+		return;
+	if ((hreg & 0x1fff) != hsync || live_vtotal() != vt || (vreg & 0x1fff) != vsync) {
+		pr_info("boot timing %08x %08x isn't the panel's mode, left alone\n", hreg, vreg);
+		return;
+	}
+	hline = readl(dsi + DSI_IPI_VID_HLINE_MAN_CFG);
+	vwr(VOP_VP0_HTOTAL_HS_END, ht << 16 | hsync);
+	vwr(VOP_REG_CFG_DONE, CFG_DONE_VP0);
+	/* It reads back once a new frame has taken it; the DSI host's line follows in that blank. */
+	for (i = 0; i < 400 && live_htotal() != ht; i++)
+		usleep_range(80, 120);
+	if (live_htotal() != ht) {
+		vwr(VOP_VP0_HTOTAL_HS_END, hreg);
+		pr_warn("boot timing: line length %u -> %u not taken\n", old, ht);
+		return;
+	}
+	writel(DIV_ROUND_CLOSEST_ULL((u64)hline * ht, old), dsi + DSI_IPI_VID_HLINE_MAN_CFG);
+	pr_info("boot timing: line length %u -> %u\n", old, ht);
 }
 
 /* Put stock back. Under lock; stock_valid. */
@@ -566,13 +637,13 @@ static void __iomem *map_node(const char *compat, struct device_node **np_out,
 
 static int __init panel_init(void)
 {
-	struct device_node *vnp = NULL;
+	struct device_node *vnp = NULL, *dnp = NULL;
 	int ret;
 
 	vop = map_node("rockchip,rk3576-vop", &vnp, &vop_dev);
 	if (!vop)
 		return -ENODEV;
-	dsi = map_node("rockchip,rk3576-mipi-dsi2", NULL, &dsi_dev);
+	dsi = map_node("rockchip,rk3576-mipi-dsi2", &dnp, &dsi_dev);
 	if (!dsi) {
 		of_node_put(vnp);
 		ret = -ENODEV;
@@ -601,6 +672,7 @@ static int __init panel_init(void)
 
 	mutex_lock(&lock);
 	if (hw_get() == 0) {
+		match_boot_timing(dnp);
 		if (sync_state() == 0)
 			pr_info("loaded: stock vtotal %u, vfp %u, pclk %lu Hz, %u mHz\n",
 				stock_vtotal, stock_vfp, clk_get_rate(dclk),
@@ -612,6 +684,7 @@ static int __init panel_init(void)
 		pr_info("loaded: display is powered down, stock timing is captured on first use\n");
 	}
 	mutex_unlock(&lock);
+	of_node_put(dnp);
 	return 0;
 
 err_sysfs:
@@ -621,6 +694,7 @@ err_kobj:
 err_clk:
 	clk_put(dclk);
 err_dsi:
+	of_node_put(dnp);
 	iounmap(dsi);
 	put_device(dsi_dev);
 err_vop:

@@ -31,7 +31,10 @@ for v in /sys/class/vtconsole/vtcon*; do
 	grep -q "frame buffer" "$v/name" 2>/dev/null && echo 0 > "$v/bind" 2>/dev/null
 done
 splash_boot_info
-splash "Starting..."
+# Not "Starting..." yet: the card, with maybe a frontend's logo on it, is usually a moment away, and
+# a screen in between only flashes by. frontend-session draws it if the card takes longer
+# (screen-held); anything with something to say shows at once.
+touch /run/basedos/screen-held
 
 # /data: v0 lives in a folder on eMMC p2, next to stock's /storage, so stock
 # still boots unchanged. (A dedicated p2 comes with the installer.) Checked first, as stock

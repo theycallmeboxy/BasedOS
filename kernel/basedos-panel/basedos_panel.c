@@ -705,10 +705,11 @@ err_vop:
 
 static void __exit panel_exit(void)
 {
+	/* The files first: a write in between could set a rate, and its timer, again. */
+	sysfs_remove_group(kobj, &group);
 	unregister_pm_notifier(&pm_nb);
 	restore_stock_nolock_cancel();
 	cancel_delayed_work_sync(&revert_work);
-	sysfs_remove_group(kobj, &group);
 	kobject_put(kobj);
 	clk_put(dclk);
 	iounmap(dsi);

@@ -142,3 +142,13 @@ confirm() {
 		esac
 	done
 }
+
+# scr_sums <file>: 0 if the U-Boot script image's two checksums, of its header and its content, are
+# right: U-Boot refuses it otherwise. gzip puts the same CRC32 at the end of what it packs, last
+# byte first.
+crc() { gzip -c | tail -c 8 | od -An -tx1 | awk '{print $4 $3 $2 $1; exit}'; }
+scr_sums() {
+	[ "$(dd if="$1" bs=4 skip=6 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')" = "$(dd if="$1" bs=64 skip=1 2>/dev/null | crc)" ] &&
+	[ "$(dd if="$1" bs=4 skip=1 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')" = \
+		"$({ dd if="$1" bs=4 count=1; printf '\0\0\0\0'; dd if="$1" bs=8 skip=1 count=7; } 2>/dev/null | crc)" ]
+}

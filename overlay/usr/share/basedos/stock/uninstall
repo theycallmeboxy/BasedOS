@@ -18,14 +18,14 @@ fail() {
 	screen_off
 	exit 1
 }
-# scr_ok <file>: a whole U-Boot script image: its magic, the type "script", and the size its header
-# gives (as basedos-boot checks them).
+# scr_ok <file>: a whole U-Boot script image: its magic, the type "script", the size its header
+# gives, and its checksums (as basedos-boot checks them).
 scr_ok() {
 	[ -s "$1" ] || return 1
 	[ "$(dd if="$1" bs=4 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')" = 27051956 ] || return 1
 	[ "$(dd if="$1" bs=1 skip=30 count=1 2>/dev/null | od -An -tu1 | tr -d ' \n')" = 6 ] || return 1
 	_len=$(dd if="$1" bs=1 skip=12 count=4 2>/dev/null | od -An -tu1 | awk '{print (($1*256+$2)*256+$3)*256+$4}')
-	[ "$(wc -c < "$1" | tr -d ' ')" = "$((_len + 64))" ]
+	[ "$(wc -c < "$1" | tr -d ' ')" = "$((_len + 64))" ] && scr_sums "$1"
 }
 is_basedos() { dd if="$1" bs=64 skip=1 2>/dev/null | grep -q "rdinit=/basedos/init"; }
 

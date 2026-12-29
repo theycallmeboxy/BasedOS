@@ -14,6 +14,30 @@ log() {
 	echo "$_l" > /dev/kmsg 2>/dev/null
 }
 
+# The panel starts at stock's level (190 of 255, U-Boot's and the kernel's), and a frontend sets its
+# own while it starts: a jump in the middle of a picture. So the level the last frontend ran at is
+# kept (backlight_save, from frontend-session), and set once a boot with BasedOS's first screen or
+# the boot logo, where the picture changes anyway. Not saved at shutdown: spruce fades the panel out
+# before that.
+BACKLIGHT=/sys/class/backlight/backlight/brightness
+backlight_restore() {
+	[ -f /run/basedos/data-ok ] && [ ! -f /run/basedos/backlight-set ] || return 0
+	touch /run/basedos/backlight-set
+	_b=$(cat /data/backlight 2>/dev/null)
+	case "$_b" in ''|0*|*[!0-9]*|????*) return 0 ;; esac
+	_was=$(cat $BACKLIGHT 2>/dev/null)
+	[ "$_b" = "$_was" ] && return 0
+	{ echo "$_b" > $BACKLIGHT; } 2>/dev/null && log "backlight $_was -> $_b, the last frontend's"
+	return 0
+}
+backlight_save() {
+	[ -f /run/basedos/data-ok ] || return 0
+	_b=$(cat $BACKLIGHT 2>/dev/null)
+	case "$_b" in ''|0*|*[!0-9]*) return 0 ;; esac
+	[ "$_b" = "$(cat /data/backlight 2>/dev/null)" ] && return 0
+	echo "$_b" > /data/backlight.new && mv /data/backlight.new /data/backlight
+}
+
 # The boot screen (/usr/bin/basedos-splash): BasedOS's wordmark, the info lines in
 # /run/basedos/splash ('!' first = highlighted) and a status line. It draws to the framebuffer,
 # which the panel shows while no frontend owns the display; with a frontend up it's not seen.
@@ -21,6 +45,7 @@ SPLASH_INFO=/run/basedos/splash
 splash() {
 	rm -f /run/basedos/logo-up /run/basedos/screen-held
 	[ -x /usr/bin/basedos-splash ] && /usr/bin/basedos-splash "$@" >/dev/null 2>&1
+	backlight_restore
 }
 
 # boot_logo: a frontend's own picture instead of the boot screen, on a boot with nothing to say:
@@ -32,6 +57,7 @@ boot_logo() {
 	[ -f "$BOOT_LOGO" ] || return 1
 	[ -f /run/basedos/logo-up ] && return 0
 	zcat "$BOOT_LOGO" 2>/dev/null | /usr/bin/basedos-splash --logo >/dev/null 2>&1 || return 1
+	backlight_restore
 	touch /run/basedos/logo-up
 	rm -f /run/basedos/screen-held
 }

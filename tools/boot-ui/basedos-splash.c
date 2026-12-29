@@ -39,9 +39,9 @@
  * whenever the frontend lets go of the display, until the frontend draws over it or clears it.
  *
  * --logo: a picture from stdin alone on a black screen: a 24-bit uncompressed BMP laid out as the
- * panel is built (portrait, 1440x1600), as U-Boot's own logo file is, so it isn't turned; a smaller
- * one is centred. Nothing is drawn, and the exit status is 1, if it isn't that, is cut short or is
- * larger than the framebuffer (HDMI's), so the caller can draw the usual screen.
+ * panel is built (portrait, 1440x1600), as U-Boot's own logo file is, so it isn't turned there, and
+ * is turned upright on a landscape framebuffer (HDMI's); a smaller one is centred. Nothing is drawn, and the exit status is 1, if it isn't that, is cut short or is
+ * larger than the framebuffer, so the caller can draw the usual screen.
  *
  * --console: the text console's mode, for BasedOS's screens on stock (usr/share/basedos/stock/
  * screen.sh), where a frontend gives the display up first. Its seat manager hands the console back
@@ -243,7 +243,8 @@ static uint32_t le(const uint8_t *p, int n)
 static int draw_logo(void)
 {
 	uint8_t head[54], *rows;
-	int w, h, down, x0, y0;
+	int w, h, down, land = vi.xres >= vi.yres, x0, y0;
+	int maxw = (int)(land ? vi.yres : vi.xres), maxh = (int)(land ? vi.xres : vi.yres);
 	size_t stride, skip;
 
 	if (fread(head, 1, sizeof(head), stdin) != sizeof(head) || head[0] != 'B' || head[1] != 'M' ||
@@ -253,7 +254,7 @@ static int draw_logo(void)
 	h = (int32_t)le(head + 22, 4);
 	skip = le(head + 10, 4);
 	down = h < 0;            /* the rows start at the top, not the bottom */
-	if (w < 1 || w > (int)vi.xres || h == 0 || h < -(int)vi.yres || h > (int)vi.yres ||
+	if (w < 1 || w > maxw || h == 0 || h < -maxh || h > maxh ||
 	    skip < sizeof(head) || skip > 4096)
 		return 1;
 	if (down)
@@ -272,14 +273,14 @@ static int draw_logo(void)
 	rot = 0;
 	lw = (int)vi.xres;
 	lh = (int)vi.yres;
-	x0 = (lw - w) / 2;
-	y0 = (lh - h) / 2;
+	x0 = (lw - (land ? h : w)) / 2;
+	y0 = (lh - (land ? w : h)) / 2;
 	for (int y = 0; y < h; y++) {
 		const uint8_t *p = rows + stride * (down ? y : h - 1 - y);
 
 		for (int x = 0; x < w; x++, p += 3)
 			if (p[0] | p[1] | p[2])
-				put(x0 + x, y0 + y, pack(le(p, 3)));
+				put(x0 + (land ? h - 1 - y : x), y0 + (land ? x : y), pack(le(p, 3)));
 	}
 	free(rows);
 	return 0;
@@ -321,17 +322,18 @@ int main(int argc, char **argv)
 	}
 
 	/* BASEDOS_SPLASH_PREVIEW=<file>: draw into a 1440x1600 XRGB8888 file shaped like the panel's
-	 * framebuffer instead (for checking the drawing off the device). */
+	 * framebuffer instead (for checking the drawing off the device); 1920x1080 as on HDMI with
+	 * BASEDOS_SPLASH_HDMI set. */
 	const char *preview = getenv("BASEDOS_SPLASH_PREVIEW");
 
 	if (preview) {
-		vi.xres = vi.xres_virtual = 1440;
-		vi.yres = vi.yres_virtual = 1600;
+		vi.xres = vi.xres_virtual = getenv("BASEDOS_SPLASH_HDMI") ? 1920 : 1440;
+		vi.yres = vi.yres_virtual = getenv("BASEDOS_SPLASH_HDMI") ? 1080 : 1600;
 		vi.bits_per_pixel = 32;
 		vi.red.offset = 16; vi.red.length = 8;
 		vi.green.offset = 8; vi.green.length = 8;
 		vi.blue.offset = 0; vi.blue.length = 8;
-		fi.line_length = 1440 * 4;
+		fi.line_length = vi.xres * 4;
 		size = (size_t)fi.line_length * vi.yres_virtual;
 		map = calloc(1, size);
 		fd = -1;

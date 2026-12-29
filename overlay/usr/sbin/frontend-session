@@ -165,16 +165,19 @@ intermission_when_covered() {
 		umount $_dbg 2>/dev/null
 		return 0
 	fi
-	_session=$$
+	_session=$$ _up=""
 	( (
 		while kill -0 $_session 2>/dev/null; do
 			usleep 250000
 			grep -q "^[[:space:]]*fb=$_fb\$" $_st && continue
 			splash --centre "Intermission..."
 			log "the frontend is on the panel: Intermission... behind it"
+			_up=1
 			break
 		done
 		umount $_dbg 2>/dev/null
+		# It has set its backlight level by now, and no screensaver has dimmed it yet.
+		[ -n "$_up" ] && sleep 2 && backlight_save
 	) </dev/null >/dev/null 2>&1 & )
 }
 
@@ -182,6 +185,8 @@ intermission_when_covered() {
 starting() {
 	log "starting $1"
 	boot_logo || splash "Starting frontend..."
+	# The frontend may draw over it: the next start draws it again.
+	rm -f /run/basedos/logo-up
 }
 
 # run_frontend <entry>: exec one of the card's frontends, the way its kind is started. From here a

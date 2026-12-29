@@ -8,10 +8,10 @@ Measured on the unit, 2026-11-16 (BasedOS b8121f5 plus the loglevel change, spru
 |---|---|---|
 | Power to kernel | about 1.45 s | SPL (DDR init), TF-A, OP-TEE, U-Boot (logo, boot.scr, loading Image, DTB and initrd) |
 | Kernel to `/basedos/init` | about 1.57 s (about 1.0 s since 2026-11-19, below) | driver probes. The biggest single item was the **RAID6 benchmark (0.51 s)**, then the display pipeline (VOP2 and DSI, about 0.2 s) and SD/SDIO bus setup |
-| initrd to `rcS` | under 0.1 s | mounts p1, loop-mounts the squashfs, `switch_root` |
+| initrd to `rcS` | under 0.1 s (about 0.2 s by 2026-12-28) | mounts p1, loop-mounts the squashfs, `switch_root` |
 | `rcS` to frontend | about 0.1 s (0.6 s by 2026-11-18 with the boot keys, 0.2 s since 2026-11-19) | the card is mounted first, and the Wi-Fi driver loads in the background |
-| spruce to the PyUI first frame | about 2 s | `runtime.sh`, `device_init`, Python start-up and imports |
-| **Power to menu** | **about 5 s** (about 4 s since 2026-11-19) | |
+| spruce to the PyUI first frame | about 2 s (2.3 to 2.5 s by 2026-12-28, about 1.8 s with 0.1.0, which reads its files ahead) | `runtime.sh`, `device_init`, Python start-up and imports |
+| **Power to menu** | **about 5 s** (about 4 s since 2026-11-19; 5.1 s from the power light, filmed, by 2026-12-28; about 4.5 s with 0.1.0, worked out, not filmed) | |
 | Wi-Fi lease | 5 to 9 s, in the background | association plus DHCP, now spruce's (BasedOS only loads the driver) |
 
 ## What was tried

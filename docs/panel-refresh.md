@@ -4,7 +4,7 @@ Goal: let the frontend or emulator set the panel's refresh rate to the game's, a
 H700 (`pvaibhav/BaseOS` `docs/14-panel-refresh-rate.md`). BasedOS's interface sits at
 `/sys/kernel/baseos_panel/` with BaseOS's node names and millihertz values (`refresh_mhz`,
 `stock_mhz`, `safe_min_mhz`, `safe_max_mhz`, `min_mhz`, `max_mhz`, `allow_unsafe`, `revert_ms`,
-`reset`, `info`), from 0.0.4 on.
+`reset`, `info`), from 0.1.0 on (and the 0.0.4 previews).
 
 ## The display path
 

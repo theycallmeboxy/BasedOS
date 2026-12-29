@@ -46,6 +46,8 @@ These projects laid the ground for BasedOS too, by their code or by their exampl
 
 - **Thwonp**, https://github.com/thwonp, wrote parts of BasedOS: PipeWire, WirePlumber and Bluetooth,
   32-bit sound through PipeWire, and the build container that lets it build on any Linux host.
+- **nelynes**, https://github.com/nelynes, wrote the boot logo: a frontend can show its own while it
+  starts.
 - **Prashant Vaibhav**, for sharing how BaseOS's panel refresh works and agreeing one interface for
   both.
 - **krisp**, for getting Shebuka's GTA Chinatown Wars port running with another build of libmpg123.

@@ -148,19 +148,19 @@ same way, with Disable and Enable in its menu too.
 
 1. U-Boot's distro boot runs the first `boot.scr` it finds. BasedOS's (`initrd/boot.cmd`, its
    own) runs stock's own boot script instead if BasedOS restarted for that ("stock once": the
-   restart reason `winusb`, which it clears; `basedos-reboot-to`). Otherwise it picks the DTB for the output U-Boot's display menu chose (`hdmi_detect`: panel, HDMI,
-   USB-C), loads stock's kernel and that DTB, and `basedos/initrd.uimg`, from stock's boot
+   restart reason `winusb`, which it clears; `basedos-reboot-to`). Otherwise it picks the DTB for the
+   output U-Boot's display menu chose (`hdmi_detect`: panel, HDMI, USB-C), loads stock's kernel and that DTB, and `basedos/initrd.uimg`, from stock's boot
    partition, sets the panel's 60 Hz timing (`fdt set`), and boots with BasedOS's kernel options
    (`rdinit=/basedos/init`, `basedos.disk=mmcblkN`, quiet). If those files can't be loaded it runs
    stock's own boot script, kept beside it as `boot.scr.stock`, so stock boots itself (tested
    2026-11-21 with BasedOS's folder deleted).
 2. The kernel unpacks its built-in initramfs and then ours over it, so our `/init` runs, not
    stock's. `/basedos/init` mounts p1 read-only, counts the boot on p2 (and does a pending
-   uninstall there), puts an installed update (`rootfs.new`) in place, loop-mounts the system
+   uninstall there, or a "stock once" asked for while an older `boot.scr` was in place), puts an installed update (`rootfs.new`) in place, loop-mounts the system
    layer as the root and stock's `SYSTEM` at its `/stock`, checks that stock is the build the layer
    was made for (falling back to stock's own `/init`), then `switch_root`s and execs `/sbin/init`.
 3. BusyBox init runs `rcS`: proc/sys/devpts and the `/dev` links, the boot screen, the clock, `/data` (checked, then mounted from p2), a first try at the card, then the Wi-Fi driver and the shutdown-key watcher in the background. Joining Wi-Fi is the frontend's; BasedOS's own starts only in maintenance mode. A frontend that keeps failing stops BasedOS there: what it left running is stopped, and the screen offers the boot keys (maintenance, stock) and the volume-key power-off, with no Wi-Fi or SSH of BasedOS's own. SSH too, except for the frontends that bring none (`frontend-ssh.conf`: NextUI's updater): for those, `frontend-session` starts BasedOS's sshd before the frontend, as on the other BaseOS hosts. Before every frontend it applies the card's `basedos.conf` (`basedos-config`: root's password, default `root`, and the hostname); maintenance mode's Wi-Fi joins one network: the one there (`wifi_ssid`, `wifi_password`), or without one, the network stock connected to last (its saved networks, read in place, newest `Modified=`). spruce runs its own dropbear and locks root in its copy of the accounts, so its only login is the one it shows (spruce / happygaming).
-4. `frontend-session` (respawned) mounts the card (retrying until it's probed), installs a requested update once a boot (`basedos-update apply`: installed, then straight to a reboot), then runs the frontend probe. With no card or frontend, it shows a splash and retries. The panel shows the framebuffer again whenever the frontend lets go of the display (spruce clears it after its menu's first exit), so once the frontend's first frame is up, the boot screen behind it is redrawn as "Intermission..." alone in the middle (`basedos-splash --centre`), and what shows through looks meant. What's on the panel is read from the DRM state in debugfs, mounted for the wait only: opening the display device to ask would make BasedOS the display's owner while no program is.
+4. `frontend-session` (respawned) mounts the card (retrying until it's probed), installs a requested update once a boot (`basedos-update apply`: installed, then straight to a reboot), then runs the frontend probe. With no card or frontend, it shows a splash and retries. The panel shows the framebuffer again whenever the frontend lets go of the display (spruce clears it after its menu's first exit), so once the frontend's first frame is up, the boot screen behind it is redrawn as "Intermission..." alone in the middle (`basedos-splash --centre`), and what shows through looks meant. The backlight starts at stock's level (190 of 255); BasedOS sets the level the last frontend ran at (`/data/backlight`) with its first screen or the boot logo, so it doesn't jump when the frontend sets its own. What's on the panel is read from the DRM state in debugfs, mounted for the wait only: opening the display device to ask would make BasedOS the display's owner while no program is.
 
 ## Rootfs
 

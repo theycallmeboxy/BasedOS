@@ -356,6 +356,15 @@ say "${C_B}BasedOS $VERSION setup for the GKD 350H Ultra${C_0}$(case "$RELEASE_T
 #   leftovers  no folder, but BasedOS's data or Ports entries (an uninstall that didn't finish).
 #   (BasedOS's boot script with no BasedOS folder counts as installed, and Repair or Uninstall
 #   fixes it, as long as stock's own boot script is still kept beside it.)
+# scr_sums <file>: 0 if the U-Boot script image's two checksums, of its header and its content, are
+# right: U-Boot refuses it otherwise. gzip puts the same CRC32 at the end of what it packs, last
+# byte first.
+crc() { gzip -c | tail -c 8 | od -An -tx1 | awk '{print $4 $3 $2 $1; exit}'; }
+scr_sums() {
+	[ "$(dd if="$1" bs=4 skip=6 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')" = "$(dd if="$1" bs=64 skip=1 2>/dev/null | crc)" ] &&
+	[ "$(dd if="$1" bs=4 skip=1 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')" = \
+		"$({ dd if="$1" bs=4 count=1; printf '\0\0\0\0'; dd if="$1" bs=8 skip=1 count=7; } 2>/dev/null | crc)" ]
+}
 # scr_ok <file>: a whole U-Boot script image: its magic, the type "script", and the size its header
 # gives (as basedos-boot checks them).
 scr_ok() {
@@ -363,7 +372,7 @@ scr_ok() {
 	[ "$(dd if="$1" bs=4 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')" = 27051956 ] || return 1
 	[ "$(dd if="$1" bs=1 skip=30 count=1 2>/dev/null | od -An -tu1 | tr -d ' \n')" = 6 ] || return 1
 	_len=$(dd if="$1" bs=1 skip=12 count=4 2>/dev/null | od -An -tu1 | awk '{print (($1*256+$2)*256+$3)*256+$4}')
-	[ "$(wc -c < "$1" | tr -d ' ')" = "$((_len + 64))" ]
+	[ "$(wc -c < "$1" | tr -d ' ')" = "$((_len + 64))" ] && scr_sums "$1"
 }
 is_basedos_scr() { dd if="$1" bs=64 skip=1 2>/dev/null | grep -q "rdinit=/basedos/init"; }
 B=$STOCK_P1/basedos

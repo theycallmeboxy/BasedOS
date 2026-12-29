@@ -72,7 +72,7 @@ else
 		rm -f /run/p2/basedos-data/boot-attempts
 		sync
 		# Nothing more is written to a filesystem e2fsck left errors on: read-only from here (what
-		# would write there this boot refuses: stock once, Disable, Uninstall).
+		# would write there this boot refuses: Disable, Uninstall).
 		mount -o remount,ro /run/p2 2>/dev/null || log "couldn't remount $BOOT_P2 read-only"
 	fi
 fi

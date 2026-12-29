@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make BasedOS's boot files from the device's own stock boot.scr.
 
-  mkboot.py initrd <busybox.static> <out initrd.uimg>
+  mkboot.py initrd <busybox.static> <fbcon> <out initrd.uimg>
   mkboot.py script <initrd/boot.cmd> <out boot.scr>
   mkboot.py recovery-initrd <dir> <out initrd.uimg>       (the recovery card's)
   mkboot.py bootscr <stock boot.scr> <out boot.scr>       (the old, stock-derived script)
@@ -10,7 +10,8 @@
 recovery-initrd: the same, holding every file in <dir> as /recovery/<name> (tools/recovery/
 build.sh assembles it: init, busybox, zstd, the boot screen and keys, their licences).
 
-initrd: a gzip cpio (newc) holding /basedos/init and /basedos/busybox, wrapped
+initrd: a gzip cpio (newc) holding /basedos/init, /basedos/busybox and /basedos/fbcon
+(tools/boot-ui/basedos-fbcon.c, built), wrapped
 as a legacy U-Boot ramdisk image named "BasedOS initrd abi N" (init's ABI=N, its
 interface to the system layers). The kernel unpacks it over its built-in
 initramfs; rdinit=/basedos/init runs ours and leaves stock's /init intact.
@@ -54,14 +55,14 @@ def cpio_newc(entries):
     return out.getvalue()
 
 
-def initrd(busybox, out):
+def initrd(busybox, fbcon, out):
     init = open(os.path.join(HERE, "..", "initrd", "basedos", "init"), "rb").read().replace(b"\r\n", b"\n")
     abi = re.search(rb"^ABI=([0-9]+)$", init, re.M)
     if not abi:
         sys.exit("initrd/basedos/init has no ABI=<n> line")
     bb = open(busybox, "rb").read()
     cpio = cpio_newc([("basedos", 0o40755, b""), ("basedos/init", 0o100755, init),
-                      ("basedos/busybox", 0o100755, bb)])
+                      ("basedos/busybox", 0o100755, bb), ("basedos/fbcon", 0o100755, open(fbcon, "rb").read())])
     gz = gzip.compress(cpio, 9, mtime=0)
     with open(out, "xb") as f:
         f.write(uimage(gz, typ=3, name=b"BasedOS initrd abi " + abi.group(1)))  # IH_TYPE_RAMDISK
@@ -247,8 +248,8 @@ def dtb(stock, out):
 
 
 def main():
-    if len(sys.argv) == 4 and sys.argv[1] == "initrd":
-        initrd(sys.argv[2], sys.argv[3])
+    if len(sys.argv) == 5 and sys.argv[1] == "initrd":
+        initrd(sys.argv[2], sys.argv[3], sys.argv[4])
     elif len(sys.argv) == 4 and sys.argv[1] == "recovery-initrd":
         recovery_initrd(sys.argv[2], sys.argv[3])
     elif len(sys.argv) == 4 and sys.argv[1] == "script":

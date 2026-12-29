@@ -1,0 +1,6 @@
+# BasedOS's boot files that have started a real 350H Ultra from its eMMC, cold (powered off, then
+# on), as the release's own files: SHA-256, name, when and with which build. Updates install them,
+# and nothing falls back from a bad one, so tools/wsl/release.sh publishes only the ones listed
+# here. boot.scr is made from initrd/boot.cmd, initrd.uimg from initrd/basedos/init, BusyBox and
+# tools/boot-ui/basedos-fbcon.c, by tools/mkboot.py: any change to those, comments too, needs a new line. A new initrd.uimg must also
+# have started with the boot.scr of the last release (a power cut between the two leaves that pair).

@@ -94,25 +94,29 @@ grep -qx "sources $PANEL_SUM" "$REPO/prepared/basedos-panel/build-info" 2>/dev/n
 	BASEDOS_WORK=$W BASEDOS_STOCK=$STOCK sh "$REPO/tools/wsl/build-panel-module.sh" "$REPO/prepared/basedos-panel"
 	echo "sources $PANEL_SUM" > "$REPO/prepared/basedos-panel/build-info"
 }
+# BasedOS's boot files: the initrd and BasedOS's own boot script (initrd/boot.cmd, in place of
+# stock's). Setup installs them, and the system layer carries the same ones for updates
+# (basedos-boot boot-files), with the SHA-256 of the stock files they work on.
+BF=$W/boot-files
+rm -rf "$BF"; mkdir -p "$BF"
+sh "$REPO/tools/boot-ui/build-tiny.sh" basedos-fbcon "$BF/fbcon"
+python3 "$REPO/tools/mkboot.py" initrd "$REPO/prepared/alpine/busybox.static" "$BF/fbcon" "$BF/initrd.uimg" >/dev/null
+python3 "$REPO/tools/mkboot.py" script "$REPO/initrd/boot.cmd" "$BF/boot.scr"
+grep -E '  (Image|[^ ]*\.dtb)$' "$W/stock.sha256" > "$BF/stock.sha256"
+[ "$(wc -l < "$BF/stock.sha256")" -eq 4 ] || { echo "stock's kernel and three DTBs aren't all in manifest/stock-builds.txt" >&2; exit 1; }
 sh "$REPO/tools/wsl/build-rootfs.sh" "$REPO" "$W" "$REPO/prepared/alpine/busybox.static" "$REPO/prepared/alpine/busybox.list"
 STOCK_BUILD_ID=$(cat "$W/system/usr/share/basedos/needs-stock")
 mkdir -p "$REPO/out"
 cp "$W/rootfs.squashfs" "$REPO/out/rootfs.squashfs"
 # (Older builds' vendor sets and boot.env: BasedOS no longer has either.)
 rm -rf "$REPO"/out/vendor-* "$REPO/out/boot.env"
-# BasedOS's boot files: the initrd and the boot script (setup installs them; updates don't carry
-# them). The system layer must not need a newer initrd interface than this one gives.
-rm -f "$W/initrd.uimg.new"
-python3 "$REPO/tools/mkboot.py" initrd "$REPO/prepared/alpine/busybox.static" "$W/initrd.uimg.new" >/dev/null
-mv "$W/initrd.uimg.new" "$REPO/out/initrd.uimg"
+# The boot files setup installs: the ones in the system layer. It must not need a newer initrd
+# interface than this initrd gives.
+cp "$W/system/usr/share/basedos/boot/initrd.uimg" "$W/system/usr/share/basedos/boot/boot.scr" "$REPO/out/"
 INITRD_ABI=$(sed -n 's/^ABI=\([0-9][0-9]*\)$/\1/p' "$REPO/initrd/basedos/init")
 NEEDS_INITRD=$(cat "$W/system/usr/share/basedos/needs-initrd")
 case "$INITRD_ABI:$NEEDS_INITRD" in *[!0-9:]*|:*|*:) echo "initrd ABI '$INITRD_ABI' or needs-initrd '$NEEDS_INITRD' isn't a number" >&2; exit 1 ;; esac
 [ "$NEEDS_INITRD" -le "$INITRD_ABI" ] || { echo "the system layer needs initrd interface $NEEDS_INITRD; initrd/basedos/init gives $INITRD_ABI" >&2; exit 1; }
-# BasedOS's own boot script (initrd/boot.cmd; setup puts it in place of stock's).
-rm -f "$W/boot.scr.new"
-python3 "$REPO/tools/mkboot.py" script "$REPO/initrd/boot.cmd" "$W/boot.scr.new"
-mv "$W/boot.scr.new" "$REPO/out/boot.scr"
 # The recovery card's initrd and boot script (tools/recovery), and the setup script itself: with
 # rootfs.squashfs, initrd.uimg and boot.scr, that's the release folder basedos-setup runs from.
 # release.info: what basedos-setup checks before it asks anything or downloads the rest: this

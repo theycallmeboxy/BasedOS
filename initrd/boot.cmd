@@ -17,6 +17,19 @@
 # with one, stock's script never ran; without it, stock booted). tools/mkboot.py refuses them.)
 setenv bdev "${devtype} ${devnum}:${distro_bootpart}"
 
+# Stock for this one boot (basedos-boot stock-once): BasedOS restarted with the reason "winusb"
+# (basedos-reboot-to), which stock's U-Boot has no use for and leaves in its register (the PMU GRF's
+# at 0x26024040). Cleared, so the next restart is BasedOS's, and stock's own boot script runs, with
+# stock's options and nothing of BasedOS's. A power-off clears it too. (No itest in this U-Boot: cmp
+# compares it with a copy in memory.)
+mw.l ${pxefile_addr_r} 0x5242c30f
+if cmp.l 0x26024040 ${pxefile_addr_r} 1; then
+	mw.l 0x26024040 0x5242c300
+	if load ${bdev} ${pxefile_addr_r} boot.scr.stock; then
+		source ${pxefile_addr_r}
+	fi
+fi
+
 # Which output U-Boot's display menu chose (GKD's board code sets hdmi_detect): the panel, HDMI
 # or the USB-C port. The panel is portrait, hence its console rotation.
 setenv rotate 0
@@ -93,11 +106,10 @@ if test "${loaded}" = "1"; then
 	# rcupdate.rcu_expedited=1: closing an input device waits for an RCU grace period; expedited,
 	# the frontend's input reopens don't stall.
 	# basedos.disk: the initrd's disk (U-Boot's mmc N is the kernel's mmcblkN, by the DT aliases).
-	# The initrd's own handovers to stock (stock once, uninstall, a refused system layer) run stock
+	# The initrd's own handovers to stock (uninstall, a refused system layer, failed starts) run stock
 	# on this same command line, the kernel being up already: quieter than stock's own (no
 	# systemd.show_status, loglevel 1) and without RAID6, which stock doesn't use either; its SSH
-	# is its own setting, not the kernel's "ssh". Only boot.scr.stock, below, boots stock with
-	# stock's own.
+	# is its own setting, not the kernel's "ssh". Only boot.scr.stock boots stock with stock's own.
 	setenv bootargs "fbcon=rotate:${rotate}${fbmap} console=/dev/ttyFIQ0 quiet loglevel=1 consoleblank=0 vt.global_cursor_default=0 rdinit=/basedos/init initcall_blacklist=raid6_select_algo rcupdate.rcu_expedited=1 basedos.disk=mmcblk${devnum}"
 	booti ${kernel_addr_r} ${ramdisk_addr_r} ${fdt_addr_r}
 fi

@@ -24,6 +24,10 @@ screen() {
 	"$UI/basedos-splash" "$ui_st" >/dev/null 2>&1
 }
 
+# swap_in <new file> <file>: a rename on the boot partition, called with the old file held open
+# (9<), as basedos-boot's. dd, as stock has no fsync command.
+swap_in() { mv "$1" "$2" && sync && dd if=/dev/null of="$2" conv=notrunc,fsync 2>/dev/null; }
+
 ui_stopped=""
 # screen_on: stock's frontend stopped, so the panel shows the framebuffer.
 screen_on() {

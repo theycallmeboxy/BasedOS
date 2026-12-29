@@ -7,8 +7,9 @@ Writes <out dir>/basedos-gkd350hultra-<version>.based: an uncompressed tar of `m
 `rootfs.squashfs` (the system layer). Only BasedOS's own files: BasedOS uses the device's own
 stock files in place (links into /stock), so the manifest names the stock build this system
 layer's links are made against (`stock`, its BUILD_ID), and a device with another stock refuses
-the payload. BasedOS's boot files (boot.scr, the initrd) aren't in it: a bad one would stop
-every boot before the boot counter could help; setup installs them. The
+the payload. BasedOS's boot files (boot.scr, the initrd) are inside the system layer, which puts
+them in place once it has started (basedos-boot boot-files); `boot-files=1` says so, and a device
+that has this refuses a payload without it (an older system layer on newer boot files). The
 manifest names the initrd interface the system layer needs (`needs-initrd`, its
 usr/share/basedos/needs-initrd), and a device whose initrd is older refuses it. The name is
 BasedOS's own, with its own extension: the BaseOS hosts install any *.bosupd at the card root,
@@ -49,6 +50,7 @@ def main():
         ("stock", stock),
         ("rootfs-sha256", sha256(rootfs)),
         ("needs-initrd", needs_initrd),
+        ("boot-files", "1"),
     ]
     manifest = "".join(f"{k}={v}\n" for k, v in fields).encode()
     os.makedirs(outdir, exist_ok=True)

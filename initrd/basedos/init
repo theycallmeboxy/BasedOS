@@ -22,10 +22,18 @@ bb=/basedos/busybox
 # system layer names the one it needs (usr/share/basedos/needs-initrd) and isn't used with an
 # older initrd. Raise it when a system layer starts relying on something new here. tools/mkboot.py
 # puts it in the image's name ("BasedOS initrd abi N"), where basedos-update reads it. The initrd
-# is one of BasedOS's boot files with boot.scr: setup installs it, updates don't carry it (a bad
-# one would stop every boot before the boot counter could help).
+# is one of BasedOS's boot files with boot.scr: setup installs it, and after an update the new
+# system layer puts its own in place once it's up (basedos-boot boot-files). So a system layer
+# starts first on whatever initrd the device has: raise needs-initrd only a release or more after
+# the one that brought the new ABI, and a device that skipped that one needs setup. A bad initrd
+# stops every boot, before the boot counter can help. It must also start with an older boot.scr: a
+# power cut between the two leaves that.
 ABI=1
 log() { echo "basedos-init: $*" > /dev/kmsg; }
+# swap_in <new file> <file>: a rename on p1, called with the old file held open (9<): see
+# basedos-boot's. (The redirection is on this function, never on exec or ":": failing there, it would
+# end this script, and with it the boot.)
+swap_in() { $bb mv -f "$1" "$2" && $bb sync && $bb fsync "$2"; }
 
 $bb mkdir -p /proc /sys /dev /newroot /p1 /p2
 $bb mount -t proc proc /proc
@@ -34,6 +42,13 @@ $bb mount -t devtmpfs dev /dev 2>/dev/null
 
 fallback() {
 	log "$1; booting stock instead"
+	# boot.scr keeps the text console off the panel, and stock reads the panel's rotation from it.
+	case " $($bb cat /proc/cmdline) " in
+	*",map:1 "*)
+		_i=0
+		while [ ! -e /dev/fb0 ] && [ $_i -lt 20 ]; do $bb usleep 100000; _i=$((_i + 1)); done
+		/basedos/fbcon || log "couldn't give the panel to the text console: stock may draw sideways" ;;
+	esac
 	$bb umount /newroot/stock /newroot /p1 /p2 2>/dev/null
 	$bb umount /dev /sys /proc 2>/dev/null
 	exec /init
@@ -65,10 +80,11 @@ if $bb mount -t ext4 -o noatime $P2 /p2 2>/dev/null; then
 		have=$($bb sha256sum < /p1/boot.scr.stock 2>/dev/null | $bb cut -c1-64)
 		if [ ${#want} -eq 64 ] && [ "$want" = "$have" ] && $bb mount -o remount,rw /p1; then
 			$bb rm -f /p1/boot.scr.new
-			if $bb cp /p1/boot.scr.stock /p1/boot.scr.new && $bb sync &&
+			[ -f /p1/boot.scr ] || $bb touch /p1/boot.scr
+			if $bb cp /p1/boot.scr.stock /p1/boot.scr.new && $bb sync && $bb fsync /p1/boot.scr.new &&
 				echo 3 > /proc/sys/vm/drop_caches &&
 				[ "$($bb sha256sum < /p1/boot.scr.new | $bb cut -c1-64)" = "$want" ] &&
-				$bb mv /p1/boot.scr.new /p1/boot.scr && $bb sync; then
+				swap_in /p1/boot.scr.new /p1/boot.scr 9< /p1/boot.scr; then
 				# The switch is made: stock's script is boot.scr. If it doesn't read back as written,
 				# BasedOS's files stay (stock boots or not, they're what BasedOS would need again),
 				# and the log says so rather than that BasedOS stays.
@@ -102,7 +118,8 @@ if $bb mount -t ext4 -o noatime $P2 /p2 2>/dev/null; then
 		$bb rm -f /p2/basedos-data/uninstall
 		$bb sync
 	fi
-	# Stock for this one boot (basedos-boot stock-once: the Start key, the maintenance menu).
+	# Stock for this one boot, left by basedos-boot stock-once when boot.scr couldn't be asked (it
+	# normally is, and runs stock's own instead of BasedOS: initrd/boot.cmd).
 	# The flag goes first, so the boot after this one is BasedOS's again whatever stock does.
 	# Honoured only once the flag is really gone: one that can't be removed (p2 read-only after an
 	# error) would otherwise send every boot to stock.
@@ -131,8 +148,10 @@ fi
 R=/p1/basedos/rootfs.squashfs
 if [ -f /p1/basedos/rootfs.new ]; then
 	if $bb mount -o remount,rw /p1; then
-		if $bb mv -f /p1/basedos/rootfs.new $R && $bb sync; then log "update: the new system layer is in place"
+		[ -f $R ] || $bb touch $R
+		if swap_in /p1/basedos/rootfs.new $R 9< $R; then log "update: the new system layer is in place"
 		else log "update: couldn't put the new system layer in place"; fi
+		$bb sync
 		$bb mount -o remount,ro /p1
 	else
 		log "update: can't write p1; the new system layer waits"

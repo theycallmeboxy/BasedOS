@@ -11,7 +11,8 @@ by `basedos-setup`. Checked on the unit:
   BasedOS's files unloadable, the boot script hands over to stock's own.
 - Updates: a `.based` at the card root, from spruce's BaseOS updater or the maintenance menu's
   Update BasedOS (from the card, or downloaded from GitHub's releases over Wi-Fi), written beside the running layer as `rootfs.new` and put in place by the initrd at the restart
-  (`basedos-update`). The boot script is not in a payload.
+  (`basedos-update`). The system layer brings its own boot script and initrd, and puts them in place
+  once it has started (`basedos-boot boot-files`).
 - Leaving BasedOS (`basedos-boot`, the maintenance menu, Start held at power-on): stock once,
   disable BasedOS (stock boots; BasedOS's menu in stock's Ports turns it back on, and has
   Disable and Uninstall too), uninstall (done by the initrd at the restart). Each boot script
@@ -34,8 +35,7 @@ by `basedos-setup`. Checked on the unit:
   real restores of the eMMC: one verified byte for byte (2026-11-20), one after a boot script hung
   (2026-11-21).
 
-Not done yet: a way for an update to change the boot script and its kernel options, Bluetooth for
-spruce (frontends that want a sound server or Bluetooth start `basedos-pipewire` and
+Not done yet: Bluetooth for spruce (frontends that want a sound server or Bluetooth start `basedos-pipewire` and
 `basedos-bluetooth`; spruce uses neither), USB storage mode, ScummVM on spruce, and the old-library compat set some ports want
 (portmaster-libs.md).
 
@@ -62,8 +62,15 @@ BasedOS is installed **next to stock on the eMMC**, and uses **stock's own files
   it sets the panel to 60 Hz with `fdt set` on the loaded device tree, never changing stock's
   file), its initrd, the system layer, its tools. The boot script and the initrd are its
   **boot files**: they put an update in place and count failed boots, so a bad one would stop
-  every start, and only setup (or a developer update) installs them. A `.based` carries the system
-  layer only, and names the stock build it's made for and the initrd interface it needs (the
+  every start, with nothing to fall back to. Setup installs them. A `.based` carries the system layer
+  only, with that version's boot files inside it: the new layer starts on the old ones, and then, once
+  it's up, puts its own in place and restarts on them (`basedos-boot boot-files`, called by
+  `frontend-session` once a boot; three tries at most, not under 30 % battery without the charger,
+  not while BasedOS is disabled). So a layer that doesn't start never replaces them, and
+  `tools/wsl/release.sh` publishes only boot files that have started a real unit
+  (`manifest/boot-files.txt`). A payload from before this has no `boot-files` in its manifest and is
+  refused: it was never tried with newer boot files. A `.based` names the stock build it's made for
+  and the oldest initrd interface it starts on (the
   initrd's `ABI`, in its image name; a system layer's `usr/share/basedos/needs-initrd`): a
   device whose initrd is older refuses it, and the initrd itself won't use such a layer.
 - **No SD-card install, and no vendor copies.** Both were tried and dropped (2026-11-20): the
@@ -140,7 +147,8 @@ same way, with Disable and Enable in its menu too.
 ## Boot flow
 
 1. U-Boot's distro boot runs the first `boot.scr` it finds. BasedOS's (`initrd/boot.cmd`, its
-   own) picks the DTB for the output U-Boot's display menu chose (`hdmi_detect`: panel, HDMI,
+   own) runs stock's own boot script instead if BasedOS restarted for that ("stock once": the
+   restart reason `winusb`, which it clears; `basedos-reboot-to`). Otherwise it picks the DTB for the output U-Boot's display menu chose (`hdmi_detect`: panel, HDMI,
    USB-C), loads stock's kernel and that DTB, and `basedos/initrd.uimg`, from stock's boot
    partition, sets the panel's 60 Hz timing (`fdt set`), and boots with BasedOS's kernel options
    (`rdinit=/basedos/init`, `basedos.disk=mmcblkN`, quiet). If those files can't be loaded it runs
@@ -148,7 +156,7 @@ same way, with Disable and Enable in its menu too.
    2026-11-21 with BasedOS's folder deleted).
 2. The kernel unpacks its built-in initramfs and then ours over it, so our `/init` runs, not
    stock's. `/basedos/init` mounts p1 read-only, counts the boot on p2 (and does a pending
-   uninstall or stock-once there), puts an installed update (`rootfs.new`) in place, loop-mounts the system
+   uninstall there), puts an installed update (`rootfs.new`) in place, loop-mounts the system
    layer as the root and stock's `SYSTEM` at its `/stock`, checks that stock is the build the layer
    was made for (falling back to stock's own `/init`), then `switch_root`s and execs `/sbin/init`.
 3. BusyBox init runs `rcS`: proc/sys/devpts and the `/dev` links, the boot screen, the clock, `/data` (checked, then mounted from p2), a first try at the card, then the Wi-Fi driver and the shutdown-key watcher in the background. Joining Wi-Fi is the frontend's; BasedOS's own starts only in maintenance mode. A frontend that keeps failing stops BasedOS there: what it left running is stopped, and the screen offers the boot keys (maintenance, stock) and the volume-key power-off, with no Wi-Fi or SSH of BasedOS's own. SSH too, except for the frontends that bring none (`frontend-ssh.conf`: NextUI's updater): for those, `frontend-session` starts BasedOS's sshd before the frontend, as on the other BaseOS hosts. Before every frontend it applies the card's `basedos.conf` (`basedos-config`: root's password, default `root`, and the hostname); maintenance mode's Wi-Fi joins one network: the one there (`wifi_ssid`, `wifi_password`), or without one, the network stock connected to last (its saved networks, read in place, newest `Modified=`). spruce runs its own dropbear and locks root in its copy of the accounts, so its only login is the one it shows (spruce / happygaming).
@@ -187,9 +195,6 @@ KMSDRM on libmali's GBM drives the panel without sway; `bcmdhd` loads in about 0
 
 Still open:
 
-- How an update changes the boot script or its kernel options (a small options file on p1 that
-  `boot.scr` reads, or a payload member). Today `tools/dev/update-basedos.sh` and `install-dev.sh`
-  write it.
 - What BasedOS takes from stock is already minimal (decided 2026-11-19): only the closed GPU
   drivers, firmware and kernel modules, the rest built by BasedOS (Buildroot); since 2026-11-20
   linked from stock's own SYSTEM, not copied. Inventory: vendor-minimal.md.

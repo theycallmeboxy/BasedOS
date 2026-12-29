@@ -262,6 +262,16 @@ if [ -f $STATE/maintenance ]; then
 	while :; do sleep 3600; done
 fi
 
+# After an update, once a boot: this version's boot files in place of the old one's, and a restart
+# on them (basedos-boot boot-files; nothing to do, on any other boot). Before the card: it isn't
+# needed for that. Not in maintenance mode, whose menu is the way out if this goes wrong.
+if [ ! -f $STATE/boot-files-checked ]; then
+	touch $STATE/boot-files-checked
+	/usr/sbin/basedos-boot boot-files 2>/dev/null
+	# 10: the restart is under way (init stops this session).
+	[ $? -eq 10 ] && while :; do sleep 3600; done
+fi
+
 # How long did the last frontend run? Five short runs in a row stop the respawning. Counted once
 # per run: a session that started no frontend (no card, none on it) leaves no session-start.
 if [ -f $STATE/session-start ]; then

@@ -44,7 +44,7 @@ put() {
 	rm -f "$2.new"
 	cp "$1" "$2.new" && sync && echo 3 > /proc/sys/vm/drop_caches &&
 		[ "$(md5sum < "$1")" = "$(md5sum < "$2.new")" ] &&
-		mv "$2.new" "$2" && sync &&
+		if [ -f "$2" ]; then swap_in "$2.new" "$2" 9< "$2"; else swap_in "$2.new" "$2"; fi && sync &&
 		[ "$(md5sum < "$1")" = "$(md5sum < "$2")" ] && return 0
 	rm -f "$2.new"
 	return 1

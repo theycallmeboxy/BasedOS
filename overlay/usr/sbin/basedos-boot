@@ -12,10 +12,14 @@
 #                               script if there is one). Stock is as it was before the install.
 #                               Done at the next start, by BasedOS's initrd, when none of these
 #                               files are in use; --reboot starts it.
+#   basedos-boot boot-files     put this version's boot files (its boot script and initrd) in place
+#                               of an older version's, and restart on them: frontend-session, once
+#                               a boot. Returns 10 once the restart is under way; otherwise the
+#                               boot goes on, on the ones it came up on.
 #   basedos-boot status         what boots next, and what's installed
 #   ... --reboot                restart once it has worked
 #
-# The maintenance menu (basedos-menu) and the Start boot key call these.
+# The maintenance menu (basedos-menu) and the Start boot key call the first three.
 # install-dev.sh, which installed BasedOS, changed only these: it kept stock's boot.scr as
 # boot.scr.stock beside it and wrote BasedOS's own; stock's SYSTEM, kernel, DTBs and /storage are
 # untouched.
@@ -44,12 +48,20 @@ SS=/boot/boot.scr.stock
 
 die() { log "boot: $*"; echo "basedos-boot: $*" >&2; exit 1; }
 
+# swap_in <new file> <file>: the rename. Called with the old file held open (9<), so its clusters are
+# freed only once the new name is on the eMMC. FAT has no journal, and the disk may write one
+# rename's sectors in any order: freed in the same go, a power cut could leave the old name on
+# clusters already free, a boot.scr that reads short (seen by trying every order on a copy,
+# 2026-12-28). fsync, as sync doesn't flush the eMMC's own write cache.
+swap_in() { mv "$1" "$2" && sync && fsync "$2"; }
 put() {
 	cp "$1" "$2.new" || { rm -f "$2.new"; return 1; }
 	sync
+	fsync "$2.new"
 	echo 3 > /proc/sys/vm/drop_caches
 	cmp -s "$1" "$2.new" || { rm -f "$2.new"; return 1; }
-	mv "$2.new" "$2" && sync
+	if [ -f "$2" ]; then swap_in "$2.new" "$2" 9< "$2"; else swap_in "$2.new" "$2"; fi || return 1
+	sync
 }
 
 _made_rw=""
@@ -116,6 +128,19 @@ stock_entry() {
 }
 
 stock_once() {
+	# With --reboot: BasedOS's boot script is asked, by the restart's reason, to run stock's own
+	# (initrd/boot.cmd), so stock starts as if BasedOS weren't there. Only if the one in place knows
+	# the reason, and stock's is there for it.
+	if [ "$1" = --reboot ] && [ "$(scr_kind /boot/boot.scr)" = basedos ] && grep -q 0x5242c30f /boot/boot.scr && check_stock $SS; then
+		rm -f /data/boot-stock-once
+		echo winusb > /run/basedos/reboot-reason || die "couldn't leave the restart reason"
+		grep -q "^$BOOT_P2 $P2 " /proc/mounts && stock_entry ||
+			log "boot: couldn't put BasedOS's menu in stock's Ports"
+		log "boot: stock for the next boot, by its own boot script"
+		return 0
+	fi
+	# Otherwise a flag for BasedOS's initrd, which hands over to stock (the kernel being up already,
+	# with BasedOS's options).
 	# The flag must be on p2: /data in RAM (p2 unusable this boot) would lose it.
 	grep -q "^$BOOT_P2 /data " /proc/mounts || die "/data isn't on the boot disk this boot; can't leave the flag"
 	: > /data/boot-stock-once && sync && [ -f /data/boot-stock-once ] || die "couldn't write /data/boot-stock-once"
@@ -163,6 +188,94 @@ uninstall() {
 	log "boot: uninstall at the next start (stock's boot script back, then basedos/ and basedos-data/ removed)"
 }
 
+# BasedOS's boot files (boot.scr and the initrd) come inside the system layer, in NEW, the same
+# bytes setup installs. An update brings the system layer only: it starts on the boot files the
+# device has, an older version's (needs-initrd says which it can), and once it's up, it puts its own
+# in place here.
+# So they're written by a system that has just shown it starts, and one that doesn't start never
+# touches them.
+#
+# Nothing below the initrd can fall back (the boot counter is in the initrd, and U-Boot runs
+# boot.scr before it), so what's checked here is that the write is whole. That these files start a
+# 350H Ultra is checked before a release: tools/wsl/release.sh takes only the ones listed as started
+# on a unit (manifest/boot-files.txt).
+NEW=/usr/share/basedos/boot
+TRIES=/data/update/boot-files-tries
+
+# boot_files_current: 0 if the boot files on p1 are this version's.
+boot_files_current() { cmp -s $NEW/boot.scr /boot/boot.scr && cmp -s $NEW/initrd.uimg $B/initrd.uimg; }
+
+# power_ok: 30 % or the charger in, as setup asks. A battery that can't be read doesn't stop it.
+power_ok() {
+	_pct=""
+	for _p in /sys/class/power_supply/*; do
+		case "$(cat $_p/type 2>/dev/null)" in
+		Battery)
+			_pct=$(cat $_p/capacity 2>/dev/null)
+			case "$(cat $_p/status 2>/dev/null)" in Charging|Full) return 0 ;; esac ;;
+		*) [ "$(cat $_p/online 2>/dev/null)" = 1 ] && return 0 ;;
+		esac
+	done
+	case "$_pct" in ''|*[!0-9]*) return 0 ;; esac
+	[ "$_pct" -ge 30 ]
+}
+
+# write_boot_files: the initrd first, then the boot script, each whole or not at all (put). A power
+# cut between the two leaves the new initrd with the old boot script, which start: the initrd
+# is the one that must take what an older boot script passes. The next start does the rest.
+write_boot_files() {
+	cmp -s $NEW/initrd.uimg $B/initrd.uimg || put $NEW/initrd.uimg $B/initrd.uimg || return 1
+	cmp -s $NEW/boot.scr /boot/boot.scr || put $NEW/boot.scr /boot/boot.scr || return 1
+	# Under their own names too, from the eMMC.
+	echo 3 > /proc/sys/vm/drop_caches
+	boot_files_current
+}
+
+boot_files() {
+	if boot_files_current; then
+		[ ! -f $TRIES ] || rm -f $TRIES
+		return 0
+	fi
+	# Anything not as expected: the boot files stay as they are, and this boot came up on them.
+	check_places
+	case "$(scr_kind /boot/boot.scr)" in
+	basedos) ;;
+	stock) log "boot files: BasedOS is disabled; updated once it's enabled again"; return 0 ;;
+	*) die "boot files: /boot/boot.scr isn't a boot script; not touching it" ;;
+	esac
+	# The new boot script hands over to stock's when it can't load BasedOS: it must be there.
+	check_stock $SS || die "boot files: $SS isn't a stock boot script; setup's Repair installs the boot files"
+	[ "$(scr_kind $NEW/boot.scr)" = basedos ] || die "boot files: $NEW/boot.scr isn't BasedOS's boot script"
+	[ "$(initrd_abi $NEW/initrd.uimg)" -ge "$(cat /usr/share/basedos/needs-initrd)" ] ||
+		die "boot files: $NEW/initrd.uimg isn't an initrd this version starts on"
+	# The boot script edits stock's device tree: only the one it's written for, as setup checks.
+	(cd /boot && sha256sum -c $NEW/stock.sha256) >/dev/null 2>&1 ||
+		die "boot files: stock's kernel or device trees aren't the ones they're made for"
+	grep -q "^$BOOT_P2 /data " /proc/mounts || die "boot files: /data isn't on the boot disk this boot"
+	power_ok || { log "boot files: the battery is at $_pct %; updated at a start with 30 % or the charger in"; return 0; }
+	# Three restarts at most for each version of them, so files that don't stay in place can't restart
+	# the device for ever.
+	_id=$(cat $NEW/initrd.uimg $NEW/boot.scr | sha256sum | cut -c1-64) _tid="" _n=0
+	2>/dev/null read -r _tid _n < $TRIES
+	[ "$_tid" = "$_id" ] || _n=0
+	case "$_n" in ''|*[!0-9]*) _n=0 ;; esac
+	[ $_n -lt 3 ] || die "boot files: not in place after $_n restarts; left as they are (setup's Repair installs them)"
+
+	say "Finishing the update..." "boot files: putting BasedOS $BASEDOS_VERSION's in place"
+	rw
+	# Twice, for a write that didn't read back.
+	if write_boot_files || write_boot_files; then
+		ro
+		mkdir -p ${TRIES%/*} && echo "$_id $((_n + 1))" > $TRIES && sync && [ -s $TRIES ] ||
+			die "boot files: in place, read back; used from the next start (couldn't write $TRIES, so no restart now)"
+		say "Restarting..." "boot files: in place, read back; restarting on them"
+		reboot
+		exit 10
+	fi
+	ro
+	die "boot files: couldn't write them; tried again at the next start"
+}
+
 status() {
 	case "$(scr_kind /boot/boot.scr)" in
 	basedos)
@@ -175,14 +288,17 @@ status() {
 	echo "system: BasedOS $BASEDOS_VERSION ($BASEDOS_BUILD)"
 	[ -f $B/rootfs.new ] && echo "update: installed, put in place at the next start"
 	echo "initrd interface: $(initrd_abi)"
+	if boot_files_current; then echo "boot files: this version's"
+	else echo "boot files: another version's (this one's go in at a start; /data/basedos.log says if they can't)"; fi
 }
 
 case "${1:-}" in
-stock-once) stock_once ;;
+stock-once) stock_once "${2:-}" ;;
 disable|switch-to-stock) disable ;;
 uninstall) uninstall ;;
+boot-files) boot_files; exit 0 ;;
 status) status; exit 0 ;;
-*) echo "usage: basedos-boot stock-once|disable|uninstall|status [--reboot]" >&2; exit 2 ;;
+*) echo "usage: basedos-boot stock-once|disable|uninstall|boot-files|status [--reboot]" >&2; exit 2 ;;
 esac
 if [ "${2:-}" = --reboot ]; then
 	say "Restarting..." "restarting"

@@ -58,6 +58,8 @@ put "$SRC/rootfs.squashfs" "$B/rootfs.new"
 # one replaced keeps the file it replaces as <name>.prev (boot.scr's as basedos/boot.scr.prev). To
 # go back (from SSH or maintenance mode):
 #   mount -o remount,rw /boot; cp <name>.prev <name>; sync
+# That lasts one start: the system layer puts its own boot files back (basedos-boot boot-files). To
+# try another boot.scr for longer, put it at the root of the SD card (U-Boot looks there first).
 # boot.scr boots stock (its own saved script) when it can't load BasedOS's kernel, DTB or initrd.
 # A boot.scr that U-Boot can't run has no automatic way back: SSH and the .prev copy, or the
 # rescue card.

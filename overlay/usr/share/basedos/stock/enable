@@ -53,7 +53,7 @@ mount -o remount,rw $P1 || fail "Couldn't enable BasedOS." "can't write $P1"
 rm -f $P1/boot.scr.new
 if cp "$SAVED" $P1/boot.scr.new && sync && echo 3 > /proc/sys/vm/drop_caches &&
 	[ "$(md5sum < "$SAVED")" = "$(md5sum < $P1/boot.scr.new)" ] &&
-	mv $P1/boot.scr.new $P1/boot.scr && sync &&
+	swap_in $P1/boot.scr.new $P1/boot.scr 9< $P1/boot.scr && sync &&
 	[ "$(md5sum < "$SAVED")" = "$(md5sum < $P1/boot.scr)" ]; then
 	rm -f "$SAVED"
 	mount -o remount,ro $P1

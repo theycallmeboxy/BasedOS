@@ -47,7 +47,7 @@ if is_basedos $P1/boot.scr; then
 	rm -f $P1/boot.scr.new
 	if ! { cp "$SAVED" $P1/boot.scr.new && sync && echo 3 > /proc/sys/vm/drop_caches &&
 		[ "$(md5sum < "$SAVED")" = "$(md5sum < $P1/boot.scr.new)" ] &&
-		mv $P1/boot.scr.new $P1/boot.scr && sync &&
+		swap_in $P1/boot.scr.new $P1/boot.scr 9< $P1/boot.scr && sync &&
 		[ "$(md5sum < "$SAVED")" = "$(md5sum < $P1/boot.scr)" ]; }; then
 		rm -f $P1/boot.scr.new; sync; mount -o remount,ro $P1
 		fail "Couldn't uninstall BasedOS." "couldn't write $P1/boot.scr"

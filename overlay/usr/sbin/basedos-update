@@ -24,11 +24,14 @@
 #   check <payload>
 #             the menu's judgement of one payload (as list's lines).
 #
-# A payload carries the system layer, never stock's files, and not BasedOS's boot files either
-# (boot.scr and the initrd: setup installs them). It names the stock build its links into /stock
-# are made against (its BUILD_ID; docs/plan.md, Architecture) and the initrd interface it needs
-# (needs-initrd); a payload for another stock build, or one this device's initrd is too old for,
-# is refused. (An initrd in an older payload is left out.)
+# A payload carries the system layer, never stock's files. BasedOS's boot files (boot.scr and the
+# initrd) are inside the system layer, which puts them in place itself once it has started
+# (basedos-boot boot-files): one more restart, when they changed. The payload names the stock build
+# its links into /stock are made against (its BUILD_ID; docs/plan.md, Architecture) and the oldest
+# initrd interface it starts on (needs-initrd); a payload for another stock build, or one this
+# device's initrd is too old for, is refused. So is one from before the system layer brought its
+# boot files (its manifest has no boot-files): it would run on this version's, which it has never
+# been tried with. Its own setup installs it.
 #
 # BasedOS has one system layer (basedos/rootfs.squashfs), in use while it runs, so an update can't
 # replace it here: it's written beside it as rootfs.new (as <name>.new first, synced, re-read from
@@ -119,6 +122,9 @@ evaluate() {
 	case "$_need" in ''|*[!0-9]*) _need=1 ;; esac
 	[ "$_need" -le "$(initrd_abi)" ] ||
 		{ EV_REASON="needs a newer BasedOS initrd (interface $_need; this device's has $(initrd_abi)), which comes with setup"; return 2; }
+	EV_WHY="too old for this version; its setup can install it"
+	[ "$(field "$MANIFEST" boot-files)" = 1 ] ||
+		{ EV_REASON="from before updates brought their boot files; this version's aren't made for it"; return 2; }
 	EV_WHY=""
 	# Only forward: an old payload left on the card must not downgrade the device once it has moved
 	# past it. Two releases compare by their release names (pre-releases of one version included);

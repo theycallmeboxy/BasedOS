@@ -35,6 +35,13 @@ _have=$(git -C "$REPO" show "$TAG:VERSION" | tr -d '\r')
 [ "$(tar -xOf "$OUT"/basedos-*.based manifest 2>/dev/null | sed -n 's/^build=//p')" = "$TAG" ] &&
 	grep -qx "BUILD=$TAG" "$OUT/release.info" ||
 	{ echo "out/'s .based or release.info isn't build $TAG" >&2; exit 1; }
+# The boot files must have started a real unit, these exact ones (manifest/boot-files.txt): a bad
+# one stops every boot with no way back but a recovery card or a PC, and updates install them.
+for f in boot.scr initrd.uimg; do
+	git -C "$REPO" show "$TAG:manifest/boot-files.txt" | tr -d '\r' |
+		awk -v h="$(sha256sum < "$OUT/$f" | cut -c1-64)" -v f="$f" '$1 == h && $2 == f { ok = 1 } END { exit !ok }' ||
+		{ echo "$f isn't listed in manifest/boot-files.txt as started on a unit: install this build on one, start it cold, then list it" >&2; exit 1; }
+done
 UPDATE_FILE=$(cd "$OUT" && ls basedos-gkd350hultra-*.based 2>/dev/null | head -1)
 [ -n "$UPDATE_FILE" ] || { echo "out/ has no .based" >&2; exit 1; }
 # The setup script is the build's copy, and the tag's.

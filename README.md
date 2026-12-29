@@ -31,14 +31,14 @@ Not a fork of any distribution (dArkMoss, ROCKNIX or otherwise). It's three thin
 | SDL2 | built from source by [tools/sdl2/build.sh](tools/sdl2/build.sh) (SDL 2.32.10, with patches) |
 | Display rotation | one library, `libbasedos_drm_rotate.so`, loaded into every program through `/etc/ld.so.preload`: programs see the panel as 1600x1440 landscape and each frame is turned by the RGA onto the 1440x1600 panel. It uses Rockchip's librga 1.10.5; both are Buildroot packages (`basedos-drm-rotate`, `basedos-librga`) |
 | BusyBox (shell and core tools) | Alpine's static aarch64 build |
-| Boot script and initrd | BasedOS's own ([initrd/](initrd/)): its **boot files**, which setup installs (updates don't carry them) |
+| Boot script and initrd | BasedOS's own ([initrd/](initrd/)): its **boot files**, which setup installs, and an update's system layer replaces once it has started |
 | Init scripts, card mount, frontend start, updates, boot screen, key tools | BasedOS's own ([overlay/](overlay/), [tools/boot-ui/](tools/boot-ui/)): with SDL2, the rotation library, `wpa_cli` and BusyBox, the **system layer**, which `.based` updates carry |
 
 On the eMMC (stock's partition layout; the bootloader area is never written):
 
 | Partition | Holds |
 |---|---|
-| p1 vfat (stock's) | stock's own files, untouched (BasedOS boots stock's kernel and DTBs and mounts its SYSTEM from here); BasedOS's boot files, `boot.scr` (stock's own kept beside it as `boot.scr.stock`, outside BasedOS's folder) and `basedos/initrd.uimg`, which setup installs and updates don't carry; `basedos/rootfs.squashfs`: the system layer (an installed update waits beside it as `rootfs.new` until the restart) |
+| p1 vfat (stock's) | stock's own files, untouched (BasedOS boots stock's kernel and DTBs and mounts its SYSTEM from here); BasedOS's boot files, `boot.scr` (stock's own kept beside it as `boot.scr.stock`, outside BasedOS's folder) and `basedos/initrd.uimg`; `basedos/rootfs.squashfs`: the system layer (an installed update waits beside it as `rootfs.new` until the restart) |
 | p2 ext4 (stock's) | stock's data; `basedos-data/`, BasedOS's `/data`: SSH host keys, accounts, logs, update state, boot counter (its Wi-Fi config is built in RAM each time, never kept) |
 
 Boot: U-Boot runs BasedOS's `boot.scr` → stock's kernel and DTB, the panel at 60 Hz,

@@ -65,5 +65,9 @@ sync
 # signal every process again (all stopped above) and pause 2 s in all before doing the same.
 case "$(cat /run/basedos/shutdown-action 2>/dev/null)" in
 poweroff) /usr/bin/busybox poweroff -f ;;
-reboot) /usr/bin/busybox reboot -f ;;
+reboot)
+	# With a reason for the next boot, if one was left (basedos-boot stock-once).
+	_why=$(cat /run/basedos/reboot-reason 2>/dev/null)
+	[ -n "$_why" ] && /usr/sbin/basedos-reboot-to "$_why"
+	/usr/bin/busybox reboot -f ;;
 esac

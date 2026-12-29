@@ -681,10 +681,13 @@ elif [ -n "$SCREEN" ]; then
 fi
 
 # put <src> <dst>: written as <dst>.new, synced, re-read (not from the page cache) and compared,
-# then renamed.
+# then renamed, the old file held open until the new name is on the eMMC (basedos-boot's swap_in says
+# why; dd, as stock has no fsync command).
+swap_in() { mv "$1" "$2" && sync && dd if=/dev/null of="$2" conv=notrunc,fsync 2>/dev/null; }
 put() {
 	cp "$1" "$2.new" && sync && echo 3 > /proc/sys/vm/drop_caches &&
-		[ "$(md5sum < "$1")" = "$(md5sum < "$2.new")" ] && mv "$2.new" "$2" && sync ||
+		[ "$(md5sum < "$1")" = "$(md5sum < "$2.new")" ] &&
+		if [ -f "$2" ]; then swap_in "$2.new" "$2" 9< "$2"; else swap_in "$2.new" "$2"; fi && sync ||
 		{ rm -f "$2.new"; die "Couldn't write ${2##*/}."; }
 }
 

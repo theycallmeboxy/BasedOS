@@ -2,7 +2,8 @@
 # Build BasedOS's root image, the system layer. Runs in WSL or the build container (needs real
 # symlinks, python3, mksquashfs).
 # Usage: build-rootfs.sh <repo> <work dir> <busybox.static> <busybox.list>
-#   <work>/stock-root must hold the unpacked stock SYSTEM (tools/wsl/unpack-stock.sh), and
+#   <work>/stock-root must hold the unpacked stock SYSTEM (tools/wsl/unpack-stock.sh),
+#   <work>/boot-files BasedOS's boot files (tools/wsl/build.sh), and
 #   $BR_TARGET (default ~/basedos-br/out/target) BasedOS's own Buildroot root
 #   (tools/buildroot/build.sh build), and $BR32_TARGET (default ~/basedos-br/out-armhf/target)
 #   its 32-bit one (build.sh --armhf build).
@@ -275,6 +276,7 @@ aarch64-linux-gnu-strip usr/bin/basedos-keys
 # Hold both volume keys 3 s: BasedOS's own clean shutdown (rcS starts it).
 aarch64-linux-gnu-gcc -O2 -static -Wall -o usr/sbin/basedos-shutdown-keys "$REPO/tools/boot-ui/basedos-shutdown-keys.c"
 aarch64-linux-gnu-strip usr/sbin/basedos-shutdown-keys
+sh "$REPO/tools/boot-ui/build-tiny.sh" basedos-reboot-to usr/sbin/basedos-reboot-to
 install -D -m 644 "$REPO/tools/boot-ui/OFL-Terminus.txt" usr/share/licenses/basedos-splash/OFL-Terminus.txt
 
 echo "--- system: licences"
@@ -301,6 +303,11 @@ echo "$STOCK_BUILD_ID" > usr/share/basedos/needs-stock
 # saved stock script against them before it puts it back.
 awk '$2 == "boot.scr" && length($1) == 64 { print $1 }' "$REPO/manifest/stock-builds.txt" > usr/share/basedos/stock-boot-scr.sha256
 [ -s usr/share/basedos/stock-boot-scr.sha256 ] || { echo "no stock boot.scr hashes in manifest/stock-builds.txt" >&2; exit 1; }
+# BasedOS's boot files, for the device to put in place after an update (basedos-boot boot-files).
+mkdir -p usr/share/basedos/boot
+for f in boot.scr initrd.uimg stock.sha256; do
+	install -m 644 "$W/boot-files/$f" "usr/share/basedos/boot/$f"
+done
 cat > etc/basedos-release <<EOF
 BASEDOS_NAME=BasedOS
 BASEDOS_PLATFORM=rk3576

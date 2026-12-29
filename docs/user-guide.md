@@ -231,16 +231,17 @@ as pre-releases on GitHub are previews. BasedOS installs an update only when ask
     no SD card.
   - **Install from OTA (preview)**: the same, for the latest preview.
 
-Updates only modify the system of BasedOS. If an update fails to start three times in a row, the
-stock OS will boot.
+Updates only modify BasedOS. Some also change how it boots: after installing one of those, BasedOS
+restarts a second time to finish. If an update fails to start three times in a row, the stock OS
+will boot.
 
 A `.based` on the card is deleted once installed. One that BasedOS won't install is renamed so it
 isn't offered again:
 
 - `.based.skipped`: not newer than the installed version, or already installed once, when the
   frontend asks for an update.
-- `.based.refused`: made for another device or stock OS build, when the frontend asks for an
-  update.
+- `.based.refused`: made for another device or stock OS build, or too old for the installed
+  version, when the frontend asks for an update.
 - `.based.failed`: failed to verify while installing, from anywhere.
 
 Rename it back to `.based` to try again.

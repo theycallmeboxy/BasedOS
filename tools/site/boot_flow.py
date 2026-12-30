@@ -28,11 +28,12 @@ ROW, ROW_GAP = 22, 4
 # A step: (title, subtitle, [(row text, branch or None)], branch from the step itself or None)
 STEPS = [
     ("Bootloader", "idbloader and U-Boot", [], None),
-    ("boot.scr", "Loads kernel and initrd", [], ("right", "Fails", "Run stock boot.scr", "stock")),
+    ("boot.scr", "Loads kernel and initrd", [
+        ("Stock boot flag?", ("right", "Yes", "Clear flag", "stock")),
+    ], ("right", "Fails", "Run stock boot.scr", "stock")),
     ("Kernel", "Image and device trees", [], None),
     ("initrd", "Prechecks", [
         ("Pending uninstall job?", ("right", "Yes", "Uninstall BasedOS", "stock")),
-        ("Stock boot flag?", ("right", "Yes", "Clear flag", "stock")),
         ("3 consecutive failures?", ("right", "Yes", "Change boot to stock", "stock")),
         ("Update pending?", ("left", "Yes", "Install update", "next")),
         ("Correct stock OS version?", ("right", "No", None, "stock")),
@@ -41,6 +42,7 @@ STEPS = [
     ("Boot screen", "Check boot override keys", [
         ("Start held?", ("left", "Yes", "Reboot with stock boot flag", "bootloader")),
         ("Select held?", ("left", "Yes", "Maintenance menu", None)),
+        ("New boot files?", ("left", "Yes", "Install and reboot", "bootloader")),
     ], None),
     ("Frontend", "First on the SD card; restarts if it exits", [
         ("1. System/frontend", None),
@@ -157,14 +159,16 @@ def draw():
                % (RX + RW // 2, (top + bottom) // 2 + 5))
     h = y + 16
     title = "BasedOS's boot sequence"
-    desc = ("Power on; the bootloader (idbloader and U-Boot) runs boot.scr, which loads the kernel and "
-            "initrd; if that fails, it runs stock's boot.scr and boots the stock OS. The initrd's prechecks: "
-            "a pending uninstall job uninstalls BasedOS and boots stock; a stock boot flag is cleared and "
-            "stock boots; 3 consecutive failures change the boot to stock; a pending update is installed, "
+    desc = ("Power on; the bootloader (idbloader and U-Boot) runs boot.scr: a stock boot flag is cleared "
+            "and stock boots; otherwise it loads the kernel and initrd, and if that fails, it runs stock's "
+            "boot.scr and boots the stock OS. The initrd's prechecks: "
+            "a pending uninstall job uninstalls BasedOS and boots stock; "
+            "3 consecutive failures change the boot to stock; a pending update is installed, "
             "then the stock OS version is checked; if it's not the correct version, stock boots. BasedOS "
             "then starts and mounts SYSTEM read-only. The boot screen checks the boot override keys: Start "
             "held reboots with the stock boot flag, back to the bootloader; Select held opens the "
-            "maintenance menu. The frontend is the first found on the SD card, in this order: "
+            "maintenance menu. New boot files, after an update, are installed, and it reboots, back to the "
+            "bootloader. The frontend is the first found on the SD card, in this order: "
             "System/frontend, System/launch_frontend.sh, spruce/scripts/runtime.sh, .tmp_update/updater; "
             "it's restarted if it exits.")
     return ('<svg xmlns="http://www.w3.org/2000/svg" width="%d" viewBox="0 0 %d %d" role="img" aria-labelledby="t d">\n'

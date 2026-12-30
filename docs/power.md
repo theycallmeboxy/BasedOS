@@ -120,7 +120,7 @@ GammaOS's voltage for 2304 on the RG Vita Pro's RK3576). The firmware (BL31 v1.2
 for 2304 it keeps reporting 2208 (`scmi_armclkb` in `clk_summary`), but at 925 mV the A72s run
 4.4% faster than at 2208, as 2304 would (sha256 timing), presumably the PVTPLL running faster at
 the higher voltage. The test DTB was removed again after the sweep: Overclock stays at 2208, the top of the table
-Rockchip's driver picks for this chip. BasedOS boots stock's DTB with only the panel timing set (below), so stock's OPP tables stand.
+Rockchip's driver picks for this chip. BasedOS boots stock's DTB without changing its CPU settings, so stock's OPP tables stand.
 
 **Panel refresh.** Stock's DTB asks for a 172.26 MHz pixel clock, which the VOP can't make: `dclk_vp0`
 comes from GPLL (1188 MHz) through an integer divider and gets 1188/7 = 169.714 MHz (`real_dclk` in

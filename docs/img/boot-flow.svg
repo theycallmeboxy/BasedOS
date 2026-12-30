@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="988" viewBox="0 0 988 834" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" width="988" viewBox="0 0 988 864" role="img" aria-labelledby="t d">
 <title id="t">BasedOS&#x27;s boot sequence</title>
-<desc id="d">Power on; the bootloader (idbloader and U-Boot) runs boot.scr, which loads the kernel and initrd; if that fails, it runs stock&#x27;s boot.scr and boots the stock OS. The initrd&#x27;s prechecks: a pending uninstall job uninstalls BasedOS and boots stock; a stock boot flag is cleared and stock boots; 3 consecutive failures change the boot to stock; a pending update is installed, then the stock OS version is checked; if it&#x27;s not the correct version, stock boots. BasedOS then starts and mounts SYSTEM read-only. The boot screen checks the boot override keys: Start held reboots with the stock boot flag, back to the bootloader; Select held opens the maintenance menu. The frontend is the first found on the SD card, in this order: System/frontend, System/launch_frontend.sh, spruce/scripts/runtime.sh, .tmp_update/updater; it&#x27;s restarted if it exits.</desc>
+<desc id="d">Power on; the bootloader (idbloader and U-Boot) runs boot.scr: a stock boot flag is cleared and stock boots; otherwise it loads the kernel and initrd, and if that fails, it runs stock&#x27;s boot.scr and boots the stock OS. The initrd&#x27;s prechecks: a pending uninstall job uninstalls BasedOS and boots stock; 3 consecutive failures change the boot to stock; a pending update is installed, then the stock OS version is checked; if it&#x27;s not the correct version, stock boots. BasedOS then starts and mounts SYSTEM read-only. The boot screen checks the boot override keys: Start held reboots with the stock boot flag, back to the bootloader; Select held opens the maintenance menu. New boot files, after an update, are installed, and it reboots, back to the bootloader. The frontend is the first found on the SD card, in this order: System/frontend, System/launch_frontend.sh, spruce/scripts/runtime.sh, .tmp_update/updater; it&#x27;s restarted if it exits.</desc>
 <style>
   text { font-family: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace; }
   .bg { fill: #000; }
@@ -17,7 +17,7 @@
   .ln { stroke: #6a6a6a; stroke-width: 1.5; fill: none; }
   .ah { fill: #6a6a6a; }
 </style>
-<rect class="bg" width="988" height="834"/>
+<rect class="bg" width="988" height="864"/>
 <rect class="pill" x="386" y="16" width="120" height="28" rx="14"/>
 <text class="pill-t" x="446" y="35" text-anchor="middle">Power on</text>
 <path class="ln" d="M446 44 V54"/>
@@ -27,7 +27,7 @@
 <text class="s" x="298" y="98">idbloader and U-Boot</text>
 <path class="ln" d="M446 112 V122"/>
 <path class="ah" d="M446 128 l-5 -7 h10 z"/>
-<rect class="box" x="286" y="128" width="320" height="52"/>
+<rect class="box" x="286" y="128" width="320" height="82"/>
 <text class="t" x="298" y="148">boot.scr</text>
 <text class="s" x="298" y="166">Loads kernel and initrd</text>
 <path class="ln" d="M606 164 H643"/>
@@ -37,96 +37,105 @@
 <text class="ot" x="660" y="168">Run stock boot.scr</text>
 <path class="ln" d="M810 164 H835"/>
 <path class="ah" d="M842 164 l-7 -5 v10 z"/>
-<path class="ln" d="M446 180 V190"/>
-<path class="ah" d="M446 196 l-5 -7 h10 z"/>
-<rect class="box" x="286" y="196" width="320" height="52"/>
-<text class="t" x="298" y="216">Kernel</text>
-<text class="s" x="298" y="234">Image and device trees</text>
-<path class="ln" d="M446 248 V258"/>
-<path class="ah" d="M446 264 l-5 -7 h10 z"/>
-<rect class="box" x="286" y="264" width="320" height="186"/>
-<text class="t" x="298" y="284">initrd</text>
-<text class="s" x="298" y="302">Prechecks</text>
-<rect class="row" x="298" y="316" width="296" height="22"/>
-<text class="rt" x="308" y="331">Pending uninstall job?</text>
-<path class="ln" d="M606 327 H643"/>
-<path class="ah" d="M650 327 l-7 -5 v10 z"/>
-<text class="bl" x="628" y="322" text-anchor="middle">Yes</text>
-<rect class="out" x="650" y="316" width="160" height="22"/>
-<text class="ot" x="660" y="331">Uninstall BasedOS</text>
-<path class="ln" d="M810 327 H835"/>
-<path class="ah" d="M842 327 l-7 -5 v10 z"/>
-<rect class="row" x="298" y="342" width="296" height="22"/>
-<text class="rt" x="308" y="357">Stock boot flag?</text>
-<path class="ln" d="M606 353 H643"/>
-<path class="ah" d="M650 353 l-7 -5 v10 z"/>
-<text class="bl" x="628" y="348" text-anchor="middle">Yes</text>
-<rect class="out" x="650" y="342" width="160" height="22"/>
-<text class="ot" x="660" y="357">Clear flag</text>
-<path class="ln" d="M810 353 H835"/>
-<path class="ah" d="M842 353 l-7 -5 v10 z"/>
-<rect class="row" x="298" y="368" width="296" height="22"/>
-<text class="rt" x="308" y="383">3 consecutive failures?</text>
-<path class="ln" d="M606 379 H643"/>
-<path class="ah" d="M650 379 l-7 -5 v10 z"/>
-<text class="bl" x="628" y="374" text-anchor="middle">Yes</text>
-<rect class="out" x="650" y="368" width="160" height="22"/>
-<text class="ot" x="660" y="383">Change boot to stock</text>
-<path class="ln" d="M810 379 H835"/>
-<path class="ah" d="M842 379 l-7 -5 v10 z"/>
-<rect class="row" x="298" y="394" width="296" height="22"/>
-<text class="rt" x="308" y="409">Update pending?</text>
-<path class="ln" d="M286 405 H249"/>
-<path class="ah" d="M242 405 l7 -5 v10 z"/>
-<text class="bl" x="264" y="400" text-anchor="middle">Yes</text>
-<rect class="out" x="36" y="394" width="206" height="22"/>
-<text class="ot" x="46" y="409">Install update</text>
-<path class="ln" d="M139 416 V431 H291"/>
-<path class="ah" d="M298 431 l-7 -5 v10 z"/>
-<rect class="row" x="298" y="420" width="296" height="22"/>
-<text class="rt" x="308" y="435">Correct stock OS version?</text>
-<path class="ln" d="M606 431 H835"/>
-<path class="ah" d="M842 431 l-7 -5 v10 z"/>
-<text class="bl" x="724" y="426" text-anchor="middle">No</text>
-<path class="ln" d="M446 450 V460"/>
-<path class="ah" d="M446 466 l-5 -7 h10 z"/>
-<rect class="box" x="286" y="466" width="320" height="52"/>
-<text class="t" x="298" y="486">BasedOS starts</text>
-<text class="s" x="298" y="504">Mount SYSTEM read-only</text>
-<path class="ln" d="M446 518 V528"/>
-<path class="ah" d="M446 534 l-5 -7 h10 z"/>
-<rect class="box" x="286" y="534" width="320" height="108"/>
-<text class="t" x="298" y="554">Boot screen</text>
-<text class="s" x="298" y="572">Check boot override keys</text>
-<rect class="row" x="298" y="586" width="296" height="22"/>
-<text class="rt" x="308" y="601">Start held?</text>
-<path class="ln" d="M286 597 H249"/>
-<path class="ah" d="M242 597 l7 -5 v10 z"/>
-<text class="bl" x="264" y="592" text-anchor="middle">Yes</text>
-<rect class="out" x="36" y="586" width="206" height="22"/>
-<text class="ot" x="46" y="601">Reboot with stock boot flag</text>
-<path class="ln" d="M36 597 H22 V86 H279"/>
+<rect class="row" x="298" y="180" width="296" height="22"/>
+<text class="rt" x="308" y="195">Stock boot flag?</text>
+<path class="ln" d="M606 191 H643"/>
+<path class="ah" d="M650 191 l-7 -5 v10 z"/>
+<text class="bl" x="628" y="186" text-anchor="middle">Yes</text>
+<rect class="out" x="650" y="180" width="160" height="22"/>
+<text class="ot" x="660" y="195">Clear flag</text>
+<path class="ln" d="M810 191 H835"/>
+<path class="ah" d="M842 191 l-7 -5 v10 z"/>
+<path class="ln" d="M446 210 V220"/>
+<path class="ah" d="M446 226 l-5 -7 h10 z"/>
+<rect class="box" x="286" y="226" width="320" height="52"/>
+<text class="t" x="298" y="246">Kernel</text>
+<text class="s" x="298" y="264">Image and device trees</text>
+<path class="ln" d="M446 278 V288"/>
+<path class="ah" d="M446 294 l-5 -7 h10 z"/>
+<rect class="box" x="286" y="294" width="320" height="160"/>
+<text class="t" x="298" y="314">initrd</text>
+<text class="s" x="298" y="332">Prechecks</text>
+<rect class="row" x="298" y="346" width="296" height="22"/>
+<text class="rt" x="308" y="361">Pending uninstall job?</text>
+<path class="ln" d="M606 357 H643"/>
+<path class="ah" d="M650 357 l-7 -5 v10 z"/>
+<text class="bl" x="628" y="352" text-anchor="middle">Yes</text>
+<rect class="out" x="650" y="346" width="160" height="22"/>
+<text class="ot" x="660" y="361">Uninstall BasedOS</text>
+<path class="ln" d="M810 357 H835"/>
+<path class="ah" d="M842 357 l-7 -5 v10 z"/>
+<rect class="row" x="298" y="372" width="296" height="22"/>
+<text class="rt" x="308" y="387">3 consecutive failures?</text>
+<path class="ln" d="M606 383 H643"/>
+<path class="ah" d="M650 383 l-7 -5 v10 z"/>
+<text class="bl" x="628" y="378" text-anchor="middle">Yes</text>
+<rect class="out" x="650" y="372" width="160" height="22"/>
+<text class="ot" x="660" y="387">Change boot to stock</text>
+<path class="ln" d="M810 383 H835"/>
+<path class="ah" d="M842 383 l-7 -5 v10 z"/>
+<rect class="row" x="298" y="398" width="296" height="22"/>
+<text class="rt" x="308" y="413">Update pending?</text>
+<path class="ln" d="M286 409 H249"/>
+<path class="ah" d="M242 409 l7 -5 v10 z"/>
+<text class="bl" x="264" y="404" text-anchor="middle">Yes</text>
+<rect class="out" x="36" y="398" width="206" height="22"/>
+<text class="ot" x="46" y="413">Install update</text>
+<path class="ln" d="M139 420 V435 H291"/>
+<path class="ah" d="M298 435 l-7 -5 v10 z"/>
+<rect class="row" x="298" y="424" width="296" height="22"/>
+<text class="rt" x="308" y="439">Correct stock OS version?</text>
+<path class="ln" d="M606 435 H835"/>
+<path class="ah" d="M842 435 l-7 -5 v10 z"/>
+<text class="bl" x="724" y="430" text-anchor="middle">No</text>
+<path class="ln" d="M446 454 V464"/>
+<path class="ah" d="M446 470 l-5 -7 h10 z"/>
+<rect class="box" x="286" y="470" width="320" height="52"/>
+<text class="t" x="298" y="490">BasedOS starts</text>
+<text class="s" x="298" y="508">Mount SYSTEM read-only</text>
+<path class="ln" d="M446 522 V532"/>
+<path class="ah" d="M446 538 l-5 -7 h10 z"/>
+<rect class="box" x="286" y="538" width="320" height="134"/>
+<text class="t" x="298" y="558">Boot screen</text>
+<text class="s" x="298" y="576">Check boot override keys</text>
+<rect class="row" x="298" y="590" width="296" height="22"/>
+<text class="rt" x="308" y="605">Start held?</text>
+<path class="ln" d="M286 601 H249"/>
+<path class="ah" d="M242 601 l7 -5 v10 z"/>
+<text class="bl" x="264" y="596" text-anchor="middle">Yes</text>
+<rect class="out" x="36" y="590" width="206" height="22"/>
+<text class="ot" x="46" y="605">Reboot with stock boot flag</text>
+<path class="ln" d="M36 601 H22 V86 H279"/>
 <path class="ah" d="M286 86 l-7 -5 v10 z"/>
-<rect class="row" x="298" y="612" width="296" height="22"/>
-<text class="rt" x="308" y="627">Select held?</text>
-<path class="ln" d="M286 623 H249"/>
-<path class="ah" d="M242 623 l7 -5 v10 z"/>
-<text class="bl" x="264" y="618" text-anchor="middle">Yes</text>
-<rect class="out" x="36" y="612" width="206" height="22"/>
-<text class="ot" x="46" y="627">Maintenance menu</text>
-<path class="ln" d="M446 642 V652"/>
-<path class="ah" d="M446 658 l-5 -7 h10 z"/>
-<rect class="box" x="286" y="658" width="320" height="160"/>
-<text class="t" x="298" y="678">Frontend</text>
-<text class="s" x="298" y="696">First on the SD card; restarts if it exits</text>
-<rect class="row" x="298" y="710" width="296" height="22"/>
-<text class="rt" x="308" y="725">1. System/frontend</text>
-<rect class="row" x="298" y="736" width="296" height="22"/>
-<text class="rt" x="308" y="751">2. System/launch_frontend.sh</text>
-<rect class="row" x="298" y="762" width="296" height="22"/>
-<text class="rt" x="308" y="777">3. spruce/scripts/runtime.sh</text>
-<rect class="row" x="298" y="788" width="296" height="22"/>
-<text class="rt" x="308" y="803">4. .tmp_update/updater</text>
-<rect class="box" x="842" y="146" width="130" height="303"/>
-<text class="t" x="907" y="302" text-anchor="middle">Boot stock OS</text>
+<rect class="row" x="298" y="616" width="296" height="22"/>
+<text class="rt" x="308" y="631">Select held?</text>
+<path class="ln" d="M286 627 H249"/>
+<path class="ah" d="M242 627 l7 -5 v10 z"/>
+<text class="bl" x="264" y="622" text-anchor="middle">Yes</text>
+<rect class="out" x="36" y="616" width="206" height="22"/>
+<text class="ot" x="46" y="631">Maintenance menu</text>
+<rect class="row" x="298" y="642" width="296" height="22"/>
+<text class="rt" x="308" y="657">New boot files?</text>
+<path class="ln" d="M286 653 H249"/>
+<path class="ah" d="M242 653 l7 -5 v10 z"/>
+<text class="bl" x="264" y="648" text-anchor="middle">Yes</text>
+<rect class="out" x="36" y="642" width="206" height="22"/>
+<text class="ot" x="46" y="657">Install and reboot</text>
+<path class="ln" d="M36 653 H22 V86 H279"/>
+<path class="ah" d="M286 86 l-7 -5 v10 z"/>
+<path class="ln" d="M446 672 V682"/>
+<path class="ah" d="M446 688 l-5 -7 h10 z"/>
+<rect class="box" x="286" y="688" width="320" height="160"/>
+<text class="t" x="298" y="708">Frontend</text>
+<text class="s" x="298" y="726">First on the SD card; restarts if it exits</text>
+<rect class="row" x="298" y="740" width="296" height="22"/>
+<text class="rt" x="308" y="755">1. System/frontend</text>
+<rect class="row" x="298" y="766" width="296" height="22"/>
+<text class="rt" x="308" y="781">2. System/launch_frontend.sh</text>
+<rect class="row" x="298" y="792" width="296" height="22"/>
+<text class="rt" x="308" y="807">3. spruce/scripts/runtime.sh</text>
+<rect class="row" x="298" y="818" width="296" height="22"/>
+<text class="rt" x="308" y="833">4. .tmp_update/updater</text>
+<rect class="box" x="842" y="146" width="130" height="307"/>
+<text class="t" x="907" y="304" text-anchor="middle">Boot stock OS</text>
 </svg>

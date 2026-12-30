@@ -4,7 +4,8 @@
 
 Everything in this repository is under the MIT license (`LICENSE`), copyright theycallmeboxy,
 except the panel refresh kernel module (`kernel/basedos-panel/`), which is GPL-2.0 as the kernel it
-loads into, and the third-party files the table below names (the font, the SDL2 patches).
+loads into, and the third-party files the table below names (the font, the SDL2 patches, the alsa-lib
+patch).
 Parts were written with Claude (Anthropic); commits say so in their `Co-Authored-By` lines.
 
 ## Credits

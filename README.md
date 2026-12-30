@@ -55,7 +55,7 @@ Updates: a `basedos-gkd350hultra-<version>.based` at the card root is installed 
   `basedos-update request` and reboots; installed at the next boot, once the card is mounted and
   before the frontend starts);
 - from the maintenance menu's Update BasedOS: "Install from SD card" (any payload on the card,
-  older ones too), or "Install from OTA (release)" and "(preview)" (`basedos-update latest` and
+  older ones too, back to 0.1.0), or "Install from OTA (release)" and "(preview)" (`basedos-update latest` and
   `download`: the newest GitHub release, or pre-release, with an update for this device, fetched
   into RAM (`/tmp`, no card needed) with curl, GitHub's certificate checked against Mozilla's CA bundle, and the file
   against the release's `SHA256SUMS`).

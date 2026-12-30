@@ -26,7 +26,7 @@ closed-source graphics libraries, which are harvested from the stock OS).
 
 - **Graphics:** the stock OS's Mali GPU drivers (OpenGL ES, EGL, GBM and Vulkan).
 - **SDL2**, with SDL2_image and SDL2_ttf.
-- **Display rotation:** the panel is 1440x1600 portrait, held landscape. One library, `libbasedos_drm_rotate.so`, is loaded into every program (through `/etc/ld.so.preload`). It shows programs a 1600x1440 landscape screen and turns each frame with the RGA before the panel scans it out, so no program needs a patch of its own. The console framebuffer (boot and maintenance screens) is turned by the kernel (`fbcon=rotate:3`).
+- **Display rotation:** the panel is 1440x1600 portrait, held landscape. One library, `libbasedos_drm_rotate.so`, is loaded into every program (through `/etc/ld.so.preload`). It shows programs a 1600x1440 landscape screen and turns each frame with the RGA before the panel scans it out, so no program needs a patch of its own. BasedOS's boot and maintenance screens turn themselves.
 - **Audio:** ALSA, OpenAL, and PipeWire with PulseAudio support.
 - **Bluetooth:** BlueZ.
 - **Downloads:** curl (the library and the command) with Mozilla's CA certificates, and jq.

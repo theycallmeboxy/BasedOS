@@ -227,8 +227,8 @@ as pre-releases on GitHub are previews. BasedOS installs an update only when ask
   newest release, or uses a `.based` already at the root of the SD card, then restarts
   to install it.
 - **From the maintenance menu**, under **Update BasedOS**:
-  - **Install from SD card**: lists the `.based` files at the root of the SD card, older ones too,
-    and installs the one picked. Needs no Wi-Fi. With no `.based` on the card, a screen says so.
+  - **Install from SD card**: lists the `.based` files at the root of the SD card, older ones too
+    (back to 0.1.0), and installs the one picked. Needs no Wi-Fi. With no `.based` on the card, a screen says so.
   - **Install from OTA (release)**: downloads the latest release over Wi-Fi and installs it. Needs
     no SD card.
   - **Install from OTA (preview)**: the same, for the latest preview.

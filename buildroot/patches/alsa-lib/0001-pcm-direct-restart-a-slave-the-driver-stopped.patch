@@ -1,0 +1,36 @@
+pcm: direct: restart a slave the driver stopped
+
+The kernel's hdmi-codec driver (Rockchip's 6.1) stops a playing stream with
+SNDRV_PCM_STATE_SETUP each time the display is found plugged in: when it is
+plugged in again, and each time a program looks the connector up. dmix, dshare
+and dsnoop restart their slave from XRUN and SUSPENDED only, so every program
+sharing the card stays silent until the last of them closes it, or gets an I/O
+error.
+
+While a client is connected, nothing in alsa-lib leaves the slave in SETUP
+outside the client semaphore, so treat it as an xrun: the first client to see it
+prepares and starts the slave, and each client gets -EPIPE once and recovers as
+it does from an underrun.
+
+Seen and tested on a GKD 350H Ultra (RK3576, HDMI). Not sent upstream.
+
+--- a/src/pcm/pcm_direct.c
++++ b/src/pcm/pcm_direct.c
+@@ -598,7 +598,8 @@
+ 	}
+ 
+ 	state = snd_pcm_state(direct->spcm);
+-	if (state != SND_PCM_STATE_XRUN && state != SND_PCM_STATE_SUSPENDED) {
++	if (state != SND_PCM_STATE_XRUN && state != SND_PCM_STATE_SUSPENDED &&
++	    state != SND_PCM_STATE_SETUP) {
+ 		/* ignore... someone else already did recovery */
+ 		semerr = snd_pcm_direct_semaphore_up(direct,
+ 						     DIRECT_IPC_SEM_CLIENT);
+@@ -679,6 +680,7 @@
+ 	case SND_PCM_STATE_DISCONNECTED:
+ 		direct->state = SNDRV_PCM_STATE_DISCONNECTED;
+ 		return -ENODEV;
++	case SND_PCM_STATE_SETUP:	/* stopped by the driver */
+ 	case SND_PCM_STATE_XRUN:
+ 	case SND_PCM_STATE_SUSPENDED:
+ 		if ((err = snd_pcm_direct_slave_recover(direct)) < 0)

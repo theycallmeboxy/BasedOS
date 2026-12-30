@@ -6,6 +6,8 @@
 BR2_aarch64=y
 BR2_cortex_a72_a53=y
 BR2_DL_DIR="$(HOME)/basedos-br-dl"
+# BasedOS's patches to Buildroot's packages: patches/<package>/.
+BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_BASEDOS_PATH)/patches"
 
 # Toolchain: built here, glibc (2.41 in this release: newer than stock's 2.40, which ports built
 # for ROCKNIX expect), GCC 14 (stock's libstdc++ is GCC 14's), headers of the stock kernel's 6.1.

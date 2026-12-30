@@ -10,6 +10,8 @@ BR2_cortex_a72_a53=y
 BR2_ARM_EABIHF=y
 BR2_ARM_FPU_NEON_FP_ARMV8=y
 BR2_DL_DIR="$(HOME)/basedos-br-dl"
+# BasedOS's patches to Buildroot's packages: patches/<package>/.
+BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_BASEDOS_PATH)/patches"
 
 # Toolchain: as the 64-bit root's (glibc 2.41, GCC 14, the stock kernel's 6.1 headers). The loader
 # finds libraries in /usr/lib32 (buildroot/external.mk); its PT_INTERP stays

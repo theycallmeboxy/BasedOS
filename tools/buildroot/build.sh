@@ -88,6 +88,18 @@ build)
 		echo "--- $_pkg: local source, cleaning so it is copied again"
 		make -s -C "$SRC" O="$BR_OUT" BR2_EXTERNAL="$REPO/buildroot" "$_pkg-dirclean"
 	done
+	# Nor does Buildroot patch a package again once it is unpacked: clean each one whose patches
+	# here (buildroot/patches/<package>/) aren't what its build folder was patched with.
+	for _dir in "$REPO"/buildroot/patches/*/; do
+		_pkg=$(basename "$_dir")
+		_want=$(cat "$_dir"*.patch | sha256sum | cut -d' ' -f1)
+		_mark=$BR_OUT/.basedos-patched-$_pkg
+		[ "$(cat "$_mark" 2>/dev/null)" = "$_want" ] && continue
+		echo "--- $_pkg: its patches changed, cleaning so they are applied"
+		make -s -C "$SRC" O="$BR_OUT" BR2_EXTERNAL="$REPO/buildroot" "$_pkg-dirclean"
+		make -C "$SRC" O="$BR_OUT" BR2_EXTERNAL="$REPO/buildroot" "$_pkg-patch"
+		echo "$_want" > "$_mark"
+	done
 	make -C "$SRC" O="$BR_OUT" -j"$(nproc)" ;;
 licenses)
 	[ -n "${2:-}" ] || { echo "licenses: which folder?" >&2; exit 2; }

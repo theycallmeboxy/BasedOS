@@ -106,10 +106,10 @@ else
 fi
 # progress <pid> <total> <text> <counter...>: on the screen, while <pid> runs, the last line is
 # <text> and how far it has got (the counter command prints the amount done, out of <total>),
-# redrawn as it changes (checked every quarter second), so a long step is seen moving. Nothing
-# extra on a terminal.
+# redrawn as it changes (checked every quarter second), so a long step is seen moving. On a
+# terminal the same, on a line of its own that's cleared at the end.
 progress() {
-	[ -n "$SCREEN" ] || return 0
+	[ -n "$SCREEN" ] || [ -t 1 ] || return 0
 	_pg_pid=$1 _pg_total=$2 _pg_text=$3 _pg_last=""
 	shift 3
 	while kill -0 $_pg_pid 2>/dev/null; do
@@ -117,9 +117,14 @@ progress() {
 		_pg_pct=$(( ${_pg_done:-0} * 100 / (_pg_total > 0 ? _pg_total : 1) ))
 		[ $_pg_pct -gt 99 ] && _pg_pct=99
 		[ $_pg_pct -lt 0 ] && _pg_pct=0
-		[ "$_pg_pct" = "$_pg_last" ] || { ui_last "$_pg_text ${_pg_pct}%"; _pg_last=$_pg_pct; }
+		if [ "$_pg_pct" != "$_pg_last" ]; then
+			if [ -n "$SCREEN" ]; then ui_last "$_pg_text ${_pg_pct}%"
+			else printf '\r%s %s%%' "$_pg_text" "$_pg_pct"; fi
+			_pg_last=$_pg_pct
+		fi
 		sleep 0.25
 	done
+	[ -n "$SCREEN" ] || printf '\r\033[K'
 }
 # fd_pos <pid> <fd>: how far that process has read its file (the fd's offset).
 fd_pos() { awk '$1 == "pos:" { print $2 }' /proc/$1/fdinfo/$2; }
@@ -217,7 +222,11 @@ card_gb() {
 	done
 	echo $_c
 }
-fetch() { curl -fsSL --retry 3 -o "$2" "$1"; }  # fetch <url> <file>
+# fetch <url> <file>: the system layer, the one big file, with curl's progress bar on a terminal.
+fetch() {
+	_fq=-sS; case "$1" in */rootfs.squashfs) [ -t 2 ] && _fq=--progress-bar ;; esac
+	curl -fL $_fq --retry 3 -o "$2" "$1"
+}
 # release_file <name>: the release's file in $HERE, downloaded from the release into RAM when it
 # isn't beside the script, and checked either way: against the release's SHA256SUMS, or against
 # a finished development build's own list (out/build.sha256, which tools/wsl/build.sh writes
@@ -387,7 +396,7 @@ REC_MIB=$(( BK_MIB + 512 ))
 
 [ -z "$SCREEN" ] && {
 say ""
-say "${C_B}BasedOS $VERSION setup for the GKD 350H Ultra${C_0}$(case "$RELEASE_TAG" in @*) ;; *) echo " ${C_DIM}(release $RELEASE_TAG)${C_0}" ;; esac)"
+say "${C_B}BasedOS $NAME setup for the GKD 350H Ultra${C_0}"
 }
 [ -n "$CHG" ] || [ -z "$PCT" ] || [ "$PCT" -ge 30 ] || die "The battery is at $PCT%. Charge it or plug in the charger, then run setup again."
 
@@ -732,7 +741,8 @@ done
 # ---------------------------------------------------------------------------------------------
 # Phase 2: no more questions.
 PHASE2=1
-[ -n "$SCREEN" ] && UI_STATUS="Don't power off or take the card out."
+if [ -n "$SCREEN" ]; then UI_STATUS="Don't power off or take the card out."
+else say ""; say "Don't power off until setup says it's done."; fi
 
 # The rest of the release, now (Uninstall alone needs none of it).
 if [ "$HERE" = "$DL" ]; then _get=Downloading _got="Download checked."; else _get=Checking _got="Files checked."; fi

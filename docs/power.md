@@ -158,6 +158,12 @@ Deep sleep (suspend to RAM) is used; see `recon.md` for the evidence and the RTC
 The deep-sleep draw itself hasn't been measured yet: that needs a long sleep and a before/after
 battery reading, or a USB power meter.
 
+Backlight on wake (2026-12-29): deep sleep clears the backlight's PWM, and cleared means full
+brightness on this panel (its PWM is inverted). The stock kernel sets it up again on wake only if the
+backlight was on, so with a frontend that turns it off before the sleep (NextUI) the screen came back
+at full for about half a second. `basedos_panel.ko` now writes a proper off early in the wake, and the
+screen stays dark until the frontend turns it on.
+
 ## spruce's CPU modes on this board (2026-11-16)
 
 spruce writes one set of governor and frequency values per mode to both clusters

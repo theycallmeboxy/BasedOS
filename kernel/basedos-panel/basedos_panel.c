@@ -7,9 +7,12 @@
  * the timing back by itself. Interface: /sys/kernel/baseos_panel/, BaseOS's panel refresh ABI
  * (same folder, nodes and millihertz values), so its clients run unchanged. revert_ms is a
  * one-shot timer, as in BaseOS. Registers and the method are documented in docs/panel-refresh.md.
+ *
+ * Also keeps the backlight dark on wake until something turns it on (backlight_resume_early).
  */
 #define pr_fmt(fmt) "basedos_panel: " fmt
 
+#include <linux/backlight.h>
 #include <linux/module.h>
 #include <linux/kernel.h>
 #include <linux/kobject.h>
@@ -604,6 +607,80 @@ static int pm_cb(struct notifier_block *nb, unsigned long ev, void *p)
 	return NOTIFY_DONE;
 }
 
+/*
+ * Backlight on wake. Deep sleep clears the PWM's registers, and its cleared output is low: full
+ * brightness here, as the panel's PWM is inverted. pwm_bl sets the PWM up again when it resumes,
+ * but only for a backlight that is to be lit: one a frontend had turned off before the sleep stayed
+ * at full until the frontend turned it on. This runs earlier in the resume, before the panel is
+ * back, and has pwm_bl turn the PWM on at its lowest level and off again (about 70 us), which
+ * writes a proper off. The backlight's own settings are left as they were.
+ */
+static struct backlight_device *bl;
+static struct platform_device *bl_pdev;
+
+static int backlight_resume_early(struct device *dev)
+{
+	struct backlight_properties was;
+
+	mutex_lock(&bl->ops_lock);
+	was = bl->props;
+	bl->props.power = FB_BLANK_UNBLANK;
+	bl->props.fb_blank = FB_BLANK_UNBLANK;
+	bl->props.state &= ~(BL_CORE_SUSPENDED | BL_CORE_FBBLANK);
+	bl->props.brightness = 1;
+	backlight_update_status(bl);
+	bl->props.brightness = 0;
+	backlight_update_status(bl);
+	bl->props = was;
+	mutex_unlock(&bl->ops_lock);
+	return 0;
+}
+
+static const struct dev_pm_ops bl_pm = { .resume_early = backlight_resume_early };
+static struct platform_driver bl_driver = {
+	.driver = { .name = "basedos-backlight", .pm = &bl_pm },
+};
+
+/* Without it only the wake differs, so a failure is logged and the module stays loaded. */
+static void backlight_init(void)
+{
+	char fn[48];
+
+	bl = backlight_device_get_by_name("backlight");
+	if (!bl) {
+		pr_info("no backlight: nothing to keep dark on wake\n");
+		return;
+	}
+	/* the backlight this was written for, seen through structures laid out as the kernel's */
+	snprintf(fn, sizeof(fn), "%ps", bl->ops ? bl->ops->update_status : NULL);
+	if (bl->props.max_brightness != 255 || strcmp(fn, "pwm_backlight_update_status")) {
+		pr_info("another backlight (%s, max %d): left alone on wake\n", fn,
+			bl->props.max_brightness);
+		goto put;
+	}
+	if (platform_driver_register(&bl_driver))
+		goto fail;
+	bl_pdev = platform_device_register_simple("basedos-backlight", -1, NULL, 0);
+	if (!IS_ERR(bl_pdev))
+		return;
+	platform_driver_unregister(&bl_driver);
+fail:
+	pr_info("backlight on wake: couldn't register\n");
+put:
+	put_device(&bl->dev);
+	bl = NULL;
+}
+
+static void backlight_exit(void)
+{
+	if (!bl)
+		return;
+	platform_device_unregister(bl_pdev);
+	platform_driver_unregister(&bl_driver);
+	put_device(&bl->dev);
+	bl = NULL;
+}
+
 static void __iomem *map_node(const char *compat, struct device_node **np_out,
 			      struct device **dev_out)
 {
@@ -685,6 +762,7 @@ static int __init panel_init(void)
 	}
 	mutex_unlock(&lock);
 	of_node_put(dnp);
+	backlight_init();
 	return 0;
 
 err_sysfs:
@@ -705,6 +783,7 @@ err_vop:
 
 static void __exit panel_exit(void)
 {
+	backlight_exit();
 	/* The files first: a write in between could set a rate, and its timer, again. */
 	sysfs_remove_group(kobj, &group);
 	unregister_pm_notifier(&pm_nb);
@@ -722,6 +801,6 @@ static void __exit panel_exit(void)
 module_init(panel_init);
 module_exit(panel_exit);
 
-MODULE_DESCRIPTION("BasedOS: panel refresh rate for the GKD 350H Ultra (RK3576 VOP2 + DSI2)");
+MODULE_DESCRIPTION("BasedOS: panel refresh rate and backlight on wake for the GKD 350H Ultra (RK3576 VOP2 + DSI2)");
 MODULE_AUTHOR("BasedOS");
 MODULE_LICENSE("GPL");

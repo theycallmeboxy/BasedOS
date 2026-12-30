@@ -4,3 +4,8 @@
 # here. boot.scr is made from initrd/boot.cmd, initrd.uimg from initrd/basedos/init, BusyBox and
 # tools/boot-ui/basedos-fbcon.c, by tools/mkboot.py: any change to those, comments too, needs a new line. A new initrd.uimg must also
 # have started with the boot.scr of the last release (a power cut between the two leaves that pair).
+
+# 0.1.0: cold starts 2026-12-28 to 2026-12-30, put in place by an update (from 0.0.3 too) and by
+# setup; the initrd also with v0.0.4-pre.3's boot.scr (2026-12-29).
+92637d15791a25a80de1213318a7c43f46ea03c8d459f065c097c1d44bbc8be1 boot.scr      2026-12-30 v0.0.4-pre.3-12-g0f63b9d
+441fdf52742769b4de25b518ae233f8068f73309622562d2970a3f456d6bf4c5 initrd.uimg   2026-12-30 v0.0.4-pre.3-12-g0f63b9d

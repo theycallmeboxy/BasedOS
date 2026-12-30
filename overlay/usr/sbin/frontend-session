@@ -65,6 +65,22 @@ waiting_screen() {
 	say "Waiting for an SD card..." "no card in the slot (waiting for one)"
 }
 
+# card_ro: the card read-only while a screen asks for another one, so it can be pulled as it is:
+# nothing is half written, and it's marked as unmounted cleanly. Nothing to do if it already is.
+# card_rw: writable again, for what comes next (maintenance mode's updates).
+card_is() { awk -v m="$SD" -v o="$1" '$2 == m { split($4, a, ","); r = (a[1] == o) } END { exit !r }' /proc/mounts; }
+card_ro() {
+	card_is rw || return 0
+	mount -o remount,ro "$SD" 2>/dev/null && { log "card read-only until it's swapped"; return 0; }
+	# Once is enough in the log: it's tried again every second.
+	[ -n "${_ro_failed:-}" ] || log "the card couldn't be made read-only"
+	_ro_failed=1
+}
+card_rw() {
+	card_is ro || return 0
+	mount -o remount,rw "$SD" 2>/dev/null || log "the card couldn't be made writable again"
+}
+
 # key_watch: about a second of watching the boot-key map; a mapped button held for a second does
 # its maintenance or stock action (the frontend action needs a card with it: not here). For the
 # screens that wait (no card, no frontend on the card, a frontend that keeps failing).
@@ -97,6 +113,7 @@ key_watch() {
 				fi
 				touch $STATE/maintenance
 				log "$(button_label "$1") held while waiting: maintenance mode"
+				card_rw
 				exit 1 ;;
 			stock)
 				log "$(button_label "$1") held while waiting: stock for this boot"
@@ -353,11 +370,15 @@ _hints=$(boot_key_hints maintenance stock)
 	[ -n "$_hints" ] && echo "Or hold a labelled button."
 	[ -n "$_hints" ] && echo "$_hints"
 } > "$SPLASH_INFO"
+# Read-only before the screen asks for another card.
+card_ro
 say "Waiting for a card with a frontend..." "no frontend on the card (waiting for one)"
 while :; do
 	key_watch
 	QUIET=1 /usr/sbin/mount-frontend 2>/dev/null || exit 1
 	for entry in System/frontend System/launch_frontend.sh spruce/scripts/runtime.sh .tmp_update/updater; do
-		[ -f "$SD/$entry" ] && exit 1
+		[ -f "$SD/$entry" ] && { card_rw; exit 1; }
 	done
+	# Another card without a frontend was just mounted writable.
+	card_ro
 done

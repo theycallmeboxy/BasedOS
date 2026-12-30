@@ -115,4 +115,5 @@ names. It also says what can and can't be published.
 
 BasedOS stands on the work of BaseOS, FlipBase, dArkMoss, oakMOSS, dArkOS and ArkOS, plorpOS, ROCKNIX,
 spruceOS, NextUI, PortMaster and a lot of generous people. They're all in
-[NOTICE.md](NOTICE.md#credits).
+[NOTICE.md](NOTICE.md#credits). [Thwonp](https://github.com/thwonp) and
+[nelynes](https://github.com/nelynes) wrote parts of BasedOS.

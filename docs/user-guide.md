@@ -70,7 +70,9 @@ installing.
 
 #### Repair BasedOS
 
-Installs this setup's version of BasedOS again. When it's done:
+Installs this setup's version of BasedOS again. If a different version is installed, the menu shows
+**Update to BasedOS** or **Go back to BasedOS** with the version instead. Settings are kept. When
+it's done:
 
 - SSH: power off, then power on to start BasedOS.
 - Card: choose **Restart now** to start BasedOS.
@@ -230,6 +232,8 @@ as pre-releases on GitHub are previews. BasedOS installs an update only when ask
   - **Install from OTA (release)**: downloads the latest release over Wi-Fi and installs it. Needs
     no SD card.
   - **Install from OTA (preview)**: the same, for the latest preview.
+- **From setup**, over SSH or from a setup card: a newer setup offers
+  [**Update to BasedOS**](#repair-basedos).
 
 Updates only modify BasedOS. Some also change how it boots: after installing one of those, BasedOS
 restarts a second time to finish. If an update fails to start three times in a row, the stock OS

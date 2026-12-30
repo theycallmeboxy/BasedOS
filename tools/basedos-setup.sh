@@ -25,8 +25,9 @@
 #              was interrupted.
 #   Repair     BasedOS installed: this release's system layer, initrd and boot script put back,
 #              its settings kept and its boot counter cleared. For a BasedOS that no longer starts
-#              (the device then boots stock), or to go back to this release. A disabled BasedOS
-#              stays disabled.
+#              (the device then boots stock). A disabled BasedOS stays disabled. With another
+#              version installed it's the same work, called Update to this release's version, or
+#              Go back to it when it's the older one.
 #   Uninstall  BasedOS (or what an unfinished install or uninstall left) removed: stock's boot
 #              script back, BasedOS's folder, data and Ports entries gone. Stock is as it was.
 #   Recovery card (always): a backup of the built-in storage as it is now, by region (the
@@ -287,6 +288,48 @@ VERSION=$(sed -n 's/^VERSION=//p' "$INFO") BUILD=$(sed -n 's/^BUILD=//p' "$INFO"
 STOCK_BUILD=$(sed -n 's/^STOCK_BUILD=//p' "$INFO" | tr -d '\r') STOCK_ID=$(sed -n 's/^STOCK_BUILD_ID=//p' "$INFO")
 [ -n "$VERSION" ] && [ -n "$STOCK_ID" ] && grep -q '^P1 ' "$INFO" && grep -q '^SYS ' "$INFO" ||
 	die "The release's information file is incomplete."
+# version_newer and release_name are basedos-update's own (keep them the same): what's an update
+# there is one here.
+version_newer() {
+	_a=${1%%-*} _b=${2%%-*}
+	while [ -n "$_a$_b" ]; do
+		_x=${_a%%.*} _y=${_b%%.*}
+		case "$_a" in *.*) _a=${_a#*.} ;; *) _a="" ;; esac
+		case "$_b" in *.*) _b=${_b#*.} ;; *) _b="" ;; esac
+		case "$_x" in ''|*[!0-9]*) _x=0 ;; esac
+		case "$_y" in ''|*[!0-9]*) _y=0 ;; esac
+		[ "$_x" -gt "$_y" ] && return 0
+		[ "$_x" -lt "$_y" ] && return 1
+	done
+	case "$1" in *-*) ;; *) case "$2" in *-*) return 0 ;; *) return 1 ;; esac ;; esac
+	case "$2" in *-*) ;; *) return 1 ;; esac
+	_a=${1#*-} _b=${2#*-}
+	while [ -n "$_a$_b" ]; do
+		_x=${_a%%.*} _y=${_b%%.*}
+		case "$_a" in *.*) _a=${_a#*.} ;; *) _a="" ;; esac
+		case "$_b" in *.*) _b=${_b#*.} ;; *) _b="" ;; esac
+		[ -z "$_x" ] && return 1
+		[ -z "$_y" ] && return 0
+		[ "$_x" = "$_y" ] && continue
+		case "$_x$_y" in
+		*[!0-9]*) [ "$(printf '%s\n%s\n' "$_x" "$_y" | sort | tail -1)" = "$_x" ]; return ;;
+		*) [ "$_x" -gt "$_y" ]; return ;;
+		esac
+	done
+	return 1
+}
+release_name() {
+	_r=${1#v}
+	[ "$_r" != "$1" ] || return 0
+	case "$_r" in ''|*-*-*|*dirty*) return 0 ;; esac
+	case "${_r%%-*}" in ''|*[!0-9.]*) return 0 ;; esac
+	case "$_r" in *-*) case "${_r#*-}" in ''|*[!a-z0-9.]*) return 0 ;; esac ;; esac
+	echo "$_r"
+}
+# shown <version> <build>: the version as people know it: a release by its name (0.1.0-pre.1), a
+# development build by its version.
+shown() { _s=$(release_name "$2"); echo "${_s:-$1}"; }
+NAME=$(shown "$VERSION" "$BUILD")
 HAVE_ID=$(sed -n 's/^BUILD_ID="\{0,1\}\([0-9a-f]*\)"\{0,1\}$/\1/p' /etc/os-release)
 [ "$HAVE_ID" = "$STOCK_ID" ] ||
 	die "This stock OS version isn't supported by this BasedOS release, which is made for $STOCK_BUILD."
@@ -422,13 +465,33 @@ elif [ -d "$BD" ] || [ -f $SS ] || any_entry; then
 	STATE=leftovers
 fi
 INSTALLED=""; [ $STATE = installed ] && INSTALLED=1
+# The installed BasedOS's version, from its system layer (nothing when that's gone or won't open),
+# and what putting this release over it is: an update, going back to an older version (back), or a
+# repair (the same version, or it can't be told).
+OLD_NAME="" OVER=repair
+if [ $STATE = installed ] && [ -f "$B/rootfs.squashfs" ]; then
+	mkdir -p "$T/mnt/now"
+	if mount -t squashfs -o ro,loop "$B/rootfs.squashfs" "$T/mnt/now" 2>/dev/null; then
+		_ov=$(sed -n 's/^BASEDOS_VERSION=//p' "$T/mnt/now/etc/basedos-release" 2>/dev/null)
+		_ob=$(sed -n 's/^BASEDOS_BUILD=//p' "$T/mnt/now/etc/basedos-release" 2>/dev/null)
+		umount "$T/mnt/now"
+		if [ -n "$_ov" ]; then
+			OLD_NAME=$(shown "$_ov" "$_ob")
+			# Two releases by their names (previews of one version included), else by version.
+			if [ -n "$(release_name "$BUILD")" ] && [ -n "$(release_name "$_ob")" ]; then _nv=$NAME _ov=$OLD_NAME
+			else _nv=$VERSION; fi
+			if version_newer "$_nv" "$_ov"; then OVER=update
+			elif version_newer "$_ov" "$_nv"; then OVER=back; fi
+		fi
+	fi
+fi
 [ $STATE = broken ] &&
 	die "BasedOS's files are gone and the stock OS's boot script wasn't kept, so setup can't repair or remove it. Use a recovery card to restore the eMMC."
 case $STATE in
 installed)
-	if [ -n "$DISABLED" ]; then NOW="BasedOS is installed but disabled. The stock OS will boot until it is enabled."
+	if [ -n "$DISABLED" ]; then NOW="BasedOS${OLD_NAME:+ $OLD_NAME} is installed but disabled. The stock OS will boot until it is enabled."
 	elif [ -n "$NOFOLDER" ]; then NOW="BasedOS is partly missing. Repair puts it back."
-	else NOW="BasedOS is installed."; fi ;;
+	else NOW="BasedOS${OLD_NAME:+ $OLD_NAME} is installed."; fi ;;
 partial) NOW="An earlier install didn't finish (the stock OS still starts). Repair finishes it; Uninstall removes it." ;;
 leftovers) NOW="BasedOS isn't installed, but some of its files are left. Uninstall removes them." ;;
 none) NOW="BasedOS isn't installed." ;;
@@ -442,7 +505,12 @@ leftovers) CHOICES="install|Install BasedOS on the eMMC|Install BasedOS on the e
 	UNINST="uninstall|Uninstall BasedOS|Uninstall BasedOS" ;;
 partial) CHOICES="install|Repair BasedOS|Repair BasedOS"
 	UNINST="uninstall|Uninstall BasedOS|Uninstall BasedOS" ;;
-installed) CHOICES="repair|Repair BasedOS|Repair BasedOS"
+installed) case $OVER in
+	update) _l="Update to BasedOS $NAME" ;;
+	back) _l="Go back to BasedOS $NAME" ;;
+	*) _l="Repair BasedOS" ;;
+	esac
+	CHOICES="repair|$_l|$_l"
 	UNINST="uninstall|Uninstall BasedOS|Uninstall BasedOS"
 	;;
 esac
@@ -458,7 +526,7 @@ while :; do
 		_old_ifs=$IFS; IFS='
 '
 		# shellcheck disable=SC2046
-		pick "BasedOS $VERSION setup" "Stock OS:${TAB}$(echo "$STOCK_BUILD" | sed 's/^rocknix-//')" "Power:${TAB}$_pw" "" "$NOW" "" \
+		pick "BasedOS $NAME setup" "Stock OS:${TAB}$(echo "$STOCK_BUILD" | sed 's/^rocknix-//')" "Power:${TAB}$_pw" "" "$NOW" "" \
 			- $(echo "$CHOICES" | cut -d'|' -f3) || { IFS=$_old_ifs; quit; }
 		IFS=$_old_ifs
 		_a=$PICKED
@@ -474,8 +542,10 @@ while :; do
 		[ "$_a" -ge 1 ] && [ "$_a" -le "$_max" ] || { warn "Choose a number from 1 to $_max."; continue; }
 	fi
 	TARGET=$(echo "$CHOICES" | sed -n "${_a}p" | cut -d'|' -f1)
-	# What the choice is called: finishing an unfinished install is the menu's Repair.
+	# What the choice is called: finishing an unfinished install is the menu's Repair; a repair with
+	# another version installed is an update, or going back.
 	VERB=$TARGET; [ "$TARGET" = install ] && [ $STATE = partial ] && VERB=repair
+	[ "$TARGET" = repair ] && VERB=$OVER
 	# Uninstalling an enabled BasedOS puts stock's saved boot script back: it must be whole.
 	if [ "$TARGET" = uninstall ] && is_basedos_scr $STOCK_P1/boot.scr && ! stock_saved_ok; then
 		die "The saved copy of the stock OS's boot script is missing or damaged, so it can't be put back. Use a recovery card to restore the eMMC."
@@ -607,14 +677,18 @@ Existing partitions found: $CARD_PARTS"
 	fi
 	case $TARGET in
 	install)
-		if [ $STATE = partial ]; then then_ "the unfinished install will be replaced with BasedOS $VERSION. This modifies the device's built-in storage."
+		if [ $STATE = partial ]; then then_ "the unfinished install will be replaced with BasedOS $NAME. This modifies the device's built-in storage."
 		else then_ "BasedOS will be installed to the eMMC. This modifies the device's built-in storage."; fi
 		[ $STATE = leftovers ] && sum "BasedOS's settings left from before are kept." ;;
 	repair)
-		then_ "BasedOS $VERSION will be put back on the eMMC, keeping its settings. This modifies the device's built-in storage."
+		case $OVER in
+		update) then_ "BasedOS $OLD_NAME will be updated to $NAME, keeping its settings. This modifies the device's built-in storage." ;;
+		back) then_ "BasedOS $OLD_NAME will be replaced with the older $NAME, keeping its settings. This modifies the device's built-in storage." ;;
+		*) then_ "BasedOS $NAME will be put back on the eMMC, keeping its settings. This modifies the device's built-in storage." ;;
+		esac
 		[ -n "$DISABLED" ] && sum "It stays disabled. To turn it on, use Ports > BasedOS Manager > Enable BasedOS in the stock OS."
 		if [ -z "$DISABLED" ] && ! stock_saved_ok; then
-			sum_warn "The saved copy of the stock OS's boot script is missing or damaged. Repair can't fix that, so Disable and Uninstall won't work afterwards. A recovery card can restore the eMMC."
+			sum_warn "The saved copy of the stock OS's boot script is missing or damaged. Setup can't fix that, so Disable and Uninstall won't work afterwards. A recovery card can restore the eMMC."
 		fi ;;
 	uninstall)
 		if [ $STATE = installed ]; then then_ "BasedOS will be removed from the eMMC, and the stock OS's boot script put back. This modifies the device's built-in storage."
@@ -662,7 +736,7 @@ PHASE2=1
 
 # The rest of the release, now (Uninstall alone needs none of it).
 if [ "$HERE" = "$DL" ]; then _get=Downloading _got="Download checked."; else _get=Checking _got="Files checked."; fi
-[ "$REC" = yes ] || [ "$TARGET" = install ] || [ "$TARGET" = repair ] && step "$_get BasedOS $VERSION"
+[ "$REC" = yes ] || [ "$TARGET" = install ] || [ "$TARGET" = repair ] && step "$_get BasedOS $NAME"
 if [ "$REC" = yes ]; then
 	for f in recovery-initrd.uimg recovery.scr rk3576_usb_loader_ddr1.13_usbplug1.04.bin LICENSE.rkbin.txt; do release_file $f; done
 fi
@@ -1005,14 +1079,18 @@ install)
 	sync
 	say "Installed."
 	if [ "$REC" = yes ]; then
-		[ $STATE = partial ] && RESULT="BasedOS $VERSION is repaired." || RESULT="BasedOS $VERSION is installed."
+		[ $STATE = partial ] && RESULT="BasedOS $NAME is repaired." || RESULT="BasedOS $NAME is installed."
 		NEXT=$BOOT_NEXT
 	else
-		[ $STATE = partial ] && RESULT="BasedOS $VERSION is repaired." || RESULT="BasedOS $VERSION is installed."
+		[ $STATE = partial ] && RESULT="BasedOS $NAME is repaired." || RESULT="BasedOS $NAME is installed."
 		NEXT=$BOOT_NEXT
 	fi ;;
 repair)
-	step "Repairing BasedOS"
+	case $OVER in
+	update) step "Updating BasedOS"; _done="BasedOS is updated to $NAME" ;;
+	back) step "Going back to BasedOS $NAME"; _done="BasedOS is back on $NAME" ;;
+	*) step "Repairing BasedOS"; _done="BasedOS $NAME is repaired" ;;
+	esac
 	mount -o remount,rw $STOCK_P1 || die "Couldn't write to the eMMC."
 	P1_RW=1
 	mkdir -p "$B" || die "Couldn't make BasedOS's folder on the eMMC."
@@ -1036,18 +1114,18 @@ repair)
 	clear_flags
 	entries
 	sync
-	say "Repaired."
+	say "$_done."
 	if [ -n "$DISABLED" ]; then
-		RESULT="BasedOS $VERSION is repaired, and still disabled."
+		RESULT="$_done, and still disabled."
 		NEXT="To turn it on, use Ports > BasedOS Manager > Enable BasedOS in the stock OS."
 		[ "$REC" = yes ] && NEXT="Power off the stock OS and remove the recovery SD card.
 
 $NEXT"
 	elif [ "$REC" = yes ]; then
-		RESULT="BasedOS $VERSION is repaired."
+		RESULT="$_done."
 		NEXT=$BOOT_NEXT
 	else
-		RESULT="BasedOS $VERSION is repaired."
+		RESULT="$_done."
 		NEXT=$BOOT_NEXT
 	fi ;;
 uninstall)

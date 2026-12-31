@@ -106,6 +106,11 @@ cp -a "$BASE/." "$SYS/"
 # loads (ROCKNIX's loaded /storage/.config/asound.conf instead, which BasedOS had to edit).
 grep -q '~/.asoundrc' usr/share/alsa/alsa.conf ||
 	{ echo "alsa.conf doesn't load ~/.asoundrc; check it" >&2; exit 1; }
+# OpenAL reaches PipeWire through its PulseAudio backend (docs/lib32.md).
+for f in usr/lib/libopenal.so.1 usr/lib32/libopenal.so.1; do
+	grep -q 'libpulse\.so\.0' "$f" ||
+		{ echo "$f has no PulseAudio backend: delete its Buildroot output folder and build again" >&2; exit 1; }
+done
 
 echo "--- system: sdl2"
 # BasedOS's own SDL2 (tools/sdl2/build.sh). Buildroot's SDL2 came along as SDL2_image's
